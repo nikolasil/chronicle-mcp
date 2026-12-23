@@ -14,6 +14,7 @@ from chronicle_mcp.database import (
     query_history,
     sanitize_url,
 )
+from tests.conftest import add_chrome_downloads, add_firefox_downloads
 
 
 class TestQueryHistory:
@@ -272,26 +273,14 @@ class TestQueryDownloadsChrome:
 
         conn = sqlite3.connect(sample_chrome_db)
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS downloads (
-                    id INTEGER PRIMARY KEY,
-                    filename TEXT,
-                    url TEXT,
-                    start_time INTEGER
-                )
-            """)
-            cursor.execute("""
-                INSERT INTO downloads (filename, url, start_time) VALUES
-                ('test.pdf', 'https://example.com/test.pdf', 13316000000000000),
-                ('doc.pdf', 'https://example.com/doc.pdf', 13315000000000000)
-            """)
-            conn.commit()
-
+            add_chrome_downloads(
+                conn, [("/d/a.pdf", ["https://e.com/a.pdf"], "", 13316000000000000)]
+            )
             result = query_downloads_chrome(conn, None, 10)
-            assert isinstance(result, list)
         finally:
             conn.close()
+
+        assert [row[:2] for row in result] == [("a.pdf", "https://e.com/a.pdf")]
 
     def test_query_downloads_chrome_with_query(self, sample_chrome_db):
         """Test querying Chrome downloads with filter."""
@@ -299,25 +288,18 @@ class TestQueryDownloadsChrome:
 
         conn = sqlite3.connect(sample_chrome_db)
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS downloads (
-                    id INTEGER PRIMARY KEY,
-                    filename TEXT,
-                    url TEXT,
-                    start_time INTEGER
-                )
-            """)
-            cursor.execute("""
-                INSERT INTO downloads (filename, url, start_time) VALUES
-                ('test.pdf', 'https://example.com/test.pdf', 13316000000000000)
-            """)
-            conn.commit()
-
+            add_chrome_downloads(
+                conn,
+                [
+                    ("/d/test.pdf", ["https://e.com/1"], "", 13316000000000000),
+                    ("/d/other.pdf", ["https://e.com/2"], "", 13315000000000000),
+                ],
+            )
             result = query_downloads_chrome(conn, "test", 10)
-            assert isinstance(result, list)
         finally:
             conn.close()
+
+        assert [row[0] for row in result] == ["test.pdf"]
 
 
 class TestQueryBookmarksUniversal:
@@ -405,97 +387,36 @@ class TestQueryBookmarksFirefoxDownloads:
         """Test querying Firefox downloads."""
         from chronicle_mcp.database import query_downloads_firefox
 
-        db_path = temp_dir / "places.sqlite"
-        conn = sqlite3.connect(str(db_path))
+        conn = sqlite3.connect(temp_dir / "places.sqlite")
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE moz_places (
-                    id INTEGER PRIMARY KEY,
-                    url TEXT NOT NULL,
-                    title TEXT
-                )
-            """)
-            cursor.execute("""
-                CREATE TABLE moz_visits (
-                    id INTEGER PRIMARY KEY,
-                    place_id INTEGER,
-                    visit_date INTEGER
-                )
-            """)
-            cursor.execute("""
-                CREATE TABLE moz_downloads (
-                    id INTEGER PRIMARY KEY,
-                    place_id INTEGER
-                )
-            """)
-            cursor.execute("""
-                INSERT INTO moz_places (id, url, title) VALUES
-                (1, 'https://example.com/file.pdf', 'file.pdf')
-            """)
-            cursor.execute("""
-                INSERT INTO moz_visits (place_id, visit_date) VALUES
-                (1, 1700000000000)
-            """)
-            cursor.execute("""
-                INSERT INTO moz_downloads (place_id) VALUES (1)
-            """)
-            conn.commit()
-
+            add_firefox_downloads(
+                conn,
+                [("https://example.com/file.pdf", "file:///d/file.pdf", 1700000000000000)],
+            )
             result = query_downloads_firefox(conn, None, 10)
-            assert isinstance(result, list)
-            assert len(result) == 1
         finally:
             conn.close()
+
+        assert result == [("file.pdf", "https://example.com/file.pdf", "2023-11-14T22:13:20+00:00")]
 
     def test_query_downloads_firefox_with_query(self, temp_dir):
         """Test querying Firefox downloads with filter."""
         from chronicle_mcp.database import query_downloads_firefox
 
-        db_path = temp_dir / "places.sqlite"
-        conn = sqlite3.connect(str(db_path))
+        conn = sqlite3.connect(temp_dir / "places.sqlite")
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE moz_places (
-                    id INTEGER PRIMARY KEY,
-                    url TEXT NOT NULL,
-                    title TEXT
-                )
-            """)
-            cursor.execute("""
-                CREATE TABLE moz_visits (
-                    id INTEGER PRIMARY KEY,
-                    place_id INTEGER,
-                    visit_date INTEGER
-                )
-            """)
-            cursor.execute("""
-                CREATE TABLE moz_downloads (
-                    id INTEGER PRIMARY KEY,
-                    place_id INTEGER
-                )
-            """)
-            cursor.execute("""
-                INSERT INTO moz_places (id, url, title) VALUES
-                (1, 'https://example.com/test.pdf', 'test.pdf'),
-                (2, 'https://example.com/other.pdf', 'other.pdf')
-            """)
-            cursor.execute("""
-                INSERT INTO moz_visits (place_id, visit_date) VALUES
-                (1, 1700000000000), (2, 1700000000001)
-            """)
-            cursor.execute("""
-                INSERT INTO moz_downloads (place_id) VALUES (1), (2)
-            """)
-            conn.commit()
-
+            add_firefox_downloads(
+                conn,
+                [
+                    ("https://example.com/1", "file:///d/test.pdf", 1700000000000000),
+                    ("https://example.com/2", "file:///d/other.pdf", 1700000000000001),
+                ],
+            )
             result = query_downloads_firefox(conn, "test", 10)
-            assert isinstance(result, list)
-            assert len(result) == 1
-            assert "test" in result[0][0].lower()
         finally:
             conn.close()
+
+        assert [row[0] for row in result] == ["test.pdf"]
 
 
 class TestQueryBookmarksFirefoxWithGlob:
@@ -563,20 +484,9 @@ class TestQueryDownloadsWithGlob:
         # Create a Chrome History database with downloads
         db_path = temp_dir / "History"
         conn = sqlite3.connect(str(db_path))
-        cursor = conn.cursor()
-        cursor.execute("""
-            CREATE TABLE downloads (
-                id INTEGER PRIMARY KEY,
-                filename TEXT,
-                url TEXT,
-                start_time INTEGER
-            )
-        """)
-        cursor.execute("""
-            INSERT INTO downloads (filename, url, start_time) VALUES
-            ('test.pdf', 'https://example.com/test.pdf', 13316000000000000)
-        """)
-        conn.commit()
+        add_chrome_downloads(
+            conn, [("/d/test.pdf", ["https://example.com/test.pdf"], "", 13316000000000000)]
+        )
         conn.close()
 
         # Test with glob pattern
@@ -720,13 +630,13 @@ class TestUrlPrivacy:
             conn.executescript(
                 """
                 CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, fk INTEGER);
-                CREATE TABLE moz_visits (place_id INTEGER, visit_date INTEGER);
-                CREATE TABLE moz_downloads (place_id INTEGER);
                 UPDATE moz_places SET url = url || '?code=LEAK#id_token=LEAK' WHERE id = 1;
                 INSERT INTO moz_bookmarks (fk) VALUES (1);
-                INSERT INTO moz_visits VALUES (1, 1700000000000000);
-                INSERT INTO moz_downloads VALUES (1);
                 """
+            )
+            add_firefox_downloads(
+                conn,
+                [("https://f.com/?code=LEAK", "file:///d/f.zip", 1700000000000000)],
             )
             bookmarks = query_bookmarks_firefox(conn)
             downloads = query_downloads_firefox(conn)
@@ -735,16 +645,13 @@ class TestUrlPrivacy:
             conn.close()
 
         assert bookmarks == searched == [("Firefox Browser", "https://firefox.com/")]
-        assert [row[:2] for row in downloads] == [("Firefox Browser", "https://firefox.com/")]
+        assert [row[:2] for row in downloads] == [("f.zip", "https://f.com/")]
         assert downloads[0][2].startswith("2023-11-14")
 
     def test_chrome_downloads(self):
         conn = sqlite3.connect(":memory:")
         try:
-            conn.execute("CREATE TABLE downloads (filename TEXT, url TEXT, start_time INTEGER)")
-            conn.execute(
-                "INSERT INTO downloads VALUES ('f', 'https://e.com/f?X-Amz-Signature=LEAK', 0)"
-            )
+            add_chrome_downloads(conn, [("/d/f", ["https://e.com/f?X-Amz-Signature=LEAK"], "", 0)])
             rows = query_downloads_chrome(conn)
         finally:
             conn.close()

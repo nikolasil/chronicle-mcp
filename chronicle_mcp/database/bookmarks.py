@@ -4,9 +4,12 @@ This module provides functions for querying bookmarks and downloads
 from various browser databases (Chrome, Firefox, Safari).
 """
 
+import re
 import sqlite3
 from typing import Any
+from urllib.parse import unquote
 
+from chronicle_mcp.core.exceptions import DatabaseError, DatabaseLockedError
 from chronicle_mcp.database.timestamps import format_chrome_timestamp, format_firefox_timestamp
 from chronicle_mcp.database.utils import sanitize_url
 
@@ -91,6 +94,34 @@ def query_bookmarks_firefox(
     return [(title, sanitize_url(url)) for title, url in cursor.fetchall() if url]
 
 
+def _basename(path: str | None) -> str:
+    # The database may come from another OS, so split on both separators.
+    return re.split(r"[\\/]", path or "")[-1]
+
+
+def _file_uri_basename(uri: str | None) -> str:
+    return _basename(unquote(uri or ""))
+
+
+def _redact_url(url: str | None) -> str | None:
+    return sanitize_url(url) if url else url
+
+
+def _select_downloads(
+    conn: sqlite3.Connection, source: str, query: str | None, limit: int
+) -> list[tuple[str, str, int]]:
+    """Filter, order and limit a SELECT that yields filename, url and started."""
+    conn.create_function("redact_url", 1, _redact_url)
+    sql = f"SELECT filename, redact_url(url), started FROM ({source}) WHERE filename != ''"
+    params: list[Any] = []
+    if query:
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        sql += " AND (filename LIKE ? ESCAPE '\\' OR redact_url(url) LIKE ? ESCAPE '\\')"
+        params += [f"%{escaped}%"] * 2
+    sql += " ORDER BY started DESC LIMIT ?"
+    return conn.execute(sql, [*params, limit]).fetchall()
+
+
 def query_downloads_chrome(
     conn: sqlite3.Connection, query: str | None = None, limit: int = 50
 ) -> list[tuple[str, str, str]]:
@@ -105,24 +136,21 @@ def query_downloads_chrome(
     Returns:
         List of (filename, url, timestamp) tuples
     """
-    cursor = conn.cursor()
-
-    if query:
-        search_query = f"%{query}%"
-        cursor.execute(
-            "SELECT filename, url, start_time FROM downloads WHERE filename LIKE ? OR url LIKE ? ORDER BY start_time DESC LIMIT ?",
-            (search_query, search_query, limit),
-        )
-    else:
-        cursor.execute(
-            "SELECT filename, url, start_time FROM downloads ORDER BY start_time DESC LIMIT ?",
-            (limit,),
-        )
-
+    conn.create_function("download_name", 1, _basename)
+    # The last entry of the redirect chain is where the file actually came from.
+    source = """
+        SELECT download_name(COALESCE(NULLIF(d.target_path, ''), d.current_path)) AS filename,
+               COALESCE(
+                   (SELECT NULLIF(c.url, '') FROM downloads_url_chains c
+                    WHERE c.id = d.id ORDER BY c.chain_index DESC LIMIT 1),
+                   d.tab_url
+               ) AS url,
+               d.start_time AS started
+        FROM downloads d
+    """
     return [
-        (filename, sanitize_url(url) if url else url, format_chrome_timestamp(start_time))
-        for filename, url, start_time in cursor.fetchall()
-        if filename
+        (filename, url, format_chrome_timestamp(started))
+        for filename, url, started in _select_downloads(conn, source, query, limit)
     ]
 
 
@@ -140,24 +168,22 @@ def query_downloads_firefox(
     Returns:
         List of (filename, url, timestamp) tuples
     """
-    cursor = conn.cursor()
-
-    if query:
-        search_query = f"%{query}%"
-        cursor.execute(
-            "SELECT p.title, p.url, v.visit_date FROM moz_places p JOIN moz_visits v ON p.id = v.place_id JOIN moz_downloads d ON p.id = d.place_id WHERE p.title LIKE ? OR p.url LIKE ? ORDER BY v.visit_date DESC LIMIT ?",
-            (search_query, search_query, limit),
-        )
-    else:
-        cursor.execute(
-            "SELECT p.title, p.url, v.visit_date FROM moz_places p JOIN moz_visits v ON p.id = v.place_id JOIN moz_downloads d ON p.id = d.place_id ORDER BY v.visit_date DESC LIMIT ?",
-            (limit,),
-        )
-
+    conn.create_function("download_name", 1, _file_uri_basename)
+    source = """
+        SELECT download_name(a.content) AS filename,
+               p.url AS url,
+               COALESCE(
+                   (SELECT MAX(v.visit_date) FROM moz_historyvisits v WHERE v.place_id = p.id),
+                   a.dateAdded
+               ) AS started
+        FROM moz_annos a
+        JOIN moz_anno_attributes n ON n.id = a.anno_attribute_id
+        JOIN moz_places p ON p.id = a.place_id
+        WHERE n.name = 'downloads/destinationFileURI'
+    """
     return [
-        (title, sanitize_url(url), format_firefox_timestamp(visit_date))
-        for title, url, visit_date in cursor.fetchall()
-        if url
+        (filename, url, format_firefox_timestamp(started))
+        for filename, url, started in _select_downloads(conn, source, query, limit)
     ]
 
 
@@ -219,6 +245,10 @@ def query_downloads(
 
     Returns:
         List of (filename, url, timestamp) tuples
+
+    Raises:
+        DatabaseLockedError: If the database is locked
+        DatabaseError: For other SQL errors
     """
     from chronicle_mcp.database.query import detect_schema
 
@@ -235,6 +265,10 @@ def query_downloads(
             return []
         download_path = matches[0]
 
+    # connect() would create an empty file at a missing path.
+    if not os.path.exists(download_path):
+        return []
+
     try:
         conn = sqlite3.connect(download_path)
         try:
@@ -245,5 +279,8 @@ def query_downloads(
                 return query_downloads_chrome(conn, query, limit)
         finally:
             conn.close()
-    except sqlite3.OperationalError:
-        return []
+    except sqlite3.OperationalError as e:
+        message = str(e).lower()
+        if "locked" in message or "busy" in message:
+            raise DatabaseLockedError(schema, download_path) from e
+        raise DatabaseError(f"Failed to read downloads: {e}") from e
