@@ -1,0 +1,2700 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Secure, local-first MCP server for browser history">
+      
+      
+      
+        <link rel="canonical" href="https://nikolasil.github.io/chronicle-mcp/ARCHITECTURE/">
+      
+      
+        <link rel="prev" href="../SECURITY_HARDENING/">
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Architecture - ChronicleMCP</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#chroniclemcp-architecture" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="ChronicleMCP" class="md-header__button md-logo" aria-label="ChronicleMCP" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ChronicleMCP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Architecture
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/nikolasil/chronicle-mcp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="ChronicleMCP" class="md-nav__button md-logo" aria-label="ChronicleMCP" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ChronicleMCP
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/nikolasil/chronicle-mcp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../INSTALL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MCP_CLIENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../USER_GUIDE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CLI/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BROWSER_SUPPORT/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Browser Support
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../TROUBLESHOOTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    HTTP API
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API_INDEX/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API_ENDPOINTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Endpoints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API_EXAMPLES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Features
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Features
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ADVANCED_SEARCH/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advanced Search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analytics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../REALTIME/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscriptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WEBHOOKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Webhooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CACHE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY_HARDENING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overview
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layered-architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layered Architecture
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#project-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Project Structure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#component-responsibilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Component Responsibilities
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Component Responsibilities">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-protocol-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Protocol Layer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Protocol Layer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cli-interface-chronicle_mcpclipy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI Interface (chronicle_mcp/cli.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mcp-protocol-chronicle_mcpprotocolsmcppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP Protocol (chronicle_mcp/protocols/mcp.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#http-protocol-chronicle_mcpprotocolshttppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP Protocol (chronicle_mcp/protocols/http.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-service-layer-core" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Service Layer (Core)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Service Layer (Core)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#historyservice-chronicle_mcpcoreservicespy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HistoryService (chronicle_mcp/core/services.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#specialized-service-modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Specialized Service Modules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Specialized Service Modules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#searchservice-chronicle_mcpcoresearch_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SearchService (chronicle_mcp/core/search_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#analyticsservice-chronicle_mcpcoreanalytics_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AnalyticsService (chronicle_mcp/core/analytics_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#browserservice-chronicle_mcpcorebrowser_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BrowserService (chronicle_mcp/core/browser_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bookmarksservice-chronicle_mcpcorebookmarks_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BookmarksService (chronicle_mcp/core/bookmarks_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dedupservice-chronicle_mcpcorededup_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DedupService (chronicle_mcp/core/dedup_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#domainservice-chronicle_mcpcoredomain_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DomainService (chronicle_mcp/core/domain_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#historyservice-chronicle_mcpcorehistory_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HistoryService (chronicle_mcp/core/history_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subscriptionservice-chronicle_mcpcoresubscription_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SubscriptionService (chronicle_mcp/core/subscription_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#validation-chronicle_mcpcorevalidationpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Validation (chronicle_mcp/core/validation.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#formatters-chronicle_mcpcoreformatterspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Formatters (chronicle_mcp/core/formatters.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exceptions-chronicle_mcpcoreexceptionspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exceptions (chronicle_mcp/core/exceptions.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-infrastructure-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Infrastructure Layer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Infrastructure Layer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#connection-manager-chronicle_mcpconnectionpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connection Manager (chronicle_mcp/connection.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-operations-chronicle_mcpdatabase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Operations (chronicle_mcp/database/)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#browser-paths-chronicle_mcppathspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browser Paths (chronicle_mcp/paths.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data Flow
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data Flow">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#service-layer-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Service Layer Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#example-search-history-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: Search History Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-connection-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Connection Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mcp-tool-registration-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP Tool Registration Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subscriptionreal-time-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subscription/Real-time Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#key-benefits-of-new-architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Key Benefits of New Architecture
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Key Benefits of New Architecture">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-single-source-of-truth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Single Source of Truth
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-testability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Testability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-maintainability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Maintainability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-extensibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Extensibility
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-error-handling-consistency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Error Handling Consistency
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Security">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#url-sanitization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL Sanitization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#privacy-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Privacy-First
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#migration-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Migration Notes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Migration Notes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#old-imports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Old imports:
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#new-imports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New imports:
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See Also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://nikolasil.github.io/chronicle-mcp/dev/bench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overview
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layered-architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layered Architecture
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#project-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Project Structure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#component-responsibilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Component Responsibilities
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Component Responsibilities">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-protocol-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Protocol Layer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Protocol Layer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cli-interface-chronicle_mcpclipy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI Interface (chronicle_mcp/cli.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mcp-protocol-chronicle_mcpprotocolsmcppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP Protocol (chronicle_mcp/protocols/mcp.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#http-protocol-chronicle_mcpprotocolshttppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP Protocol (chronicle_mcp/protocols/http.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-service-layer-core" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Service Layer (Core)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Service Layer (Core)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#historyservice-chronicle_mcpcoreservicespy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HistoryService (chronicle_mcp/core/services.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#specialized-service-modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Specialized Service Modules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Specialized Service Modules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#searchservice-chronicle_mcpcoresearch_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SearchService (chronicle_mcp/core/search_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#analyticsservice-chronicle_mcpcoreanalytics_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AnalyticsService (chronicle_mcp/core/analytics_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#browserservice-chronicle_mcpcorebrowser_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BrowserService (chronicle_mcp/core/browser_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bookmarksservice-chronicle_mcpcorebookmarks_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BookmarksService (chronicle_mcp/core/bookmarks_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dedupservice-chronicle_mcpcorededup_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DedupService (chronicle_mcp/core/dedup_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#domainservice-chronicle_mcpcoredomain_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DomainService (chronicle_mcp/core/domain_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#historyservice-chronicle_mcpcorehistory_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HistoryService (chronicle_mcp/core/history_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subscriptionservice-chronicle_mcpcoresubscription_servicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SubscriptionService (chronicle_mcp/core/subscription_service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#validation-chronicle_mcpcorevalidationpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Validation (chronicle_mcp/core/validation.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#formatters-chronicle_mcpcoreformatterspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Formatters (chronicle_mcp/core/formatters.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exceptions-chronicle_mcpcoreexceptionspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exceptions (chronicle_mcp/core/exceptions.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-infrastructure-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Infrastructure Layer
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Infrastructure Layer">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#connection-manager-chronicle_mcpconnectionpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connection Manager (chronicle_mcp/connection.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-operations-chronicle_mcpdatabase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Operations (chronicle_mcp/database/)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#browser-paths-chronicle_mcppathspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browser Paths (chronicle_mcp/paths.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data Flow
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data Flow">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#service-layer-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Service Layer Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#example-search-history-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: Search History Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-connection-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Connection Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mcp-tool-registration-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP Tool Registration Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subscriptionreal-time-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subscription/Real-time Flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#key-benefits-of-new-architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Key Benefits of New Architecture
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Key Benefits of New Architecture">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-single-source-of-truth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Single Source of Truth
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-testability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Testability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-maintainability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Maintainability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-extensibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Extensibility
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-error-handling-consistency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Error Handling Consistency
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Security">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#url-sanitization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URL Sanitization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#privacy-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Privacy-First
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#migration-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Migration Notes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Migration Notes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#old-imports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Old imports:
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#new-imports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New imports:
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See Also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="chroniclemcp-architecture">ChronicleMCP Architecture<a class="headerlink" href="#chroniclemcp-architecture" title="Permanent link">&para;</a></h1>
+<p>This document describes the internal architecture of ChronicleMCP after the restructuring for improved maintainability.</p>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
+<p>ChronicleMCP is a secure, local-first Model Context Protocol (MCP) server that provides AI agents with access to local browser history data. The codebase follows a layered architecture with clear separation of concerns.</p>
+<h2 id="layered-architecture">Layered Architecture<a class="headerlink" href="#layered-architecture" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>graph TB
+    subgraph Protocol["Protocol Layer"]
+        CLI[CLI Interface]
+        MCP[MCP Protocol]
+        HTTP[HTTP Protocol]
+    end
+
+    subgraph Service["Service Layer (Core)"]
+        HS[HistoryService]
+        SS[SearchService]
+        AS[AnalyticsService]
+        BS[BrowserService]
+        BDS[BookmarksService]
+        DDS[DedupService]
+        DNS[DomainService]
+        HSS[HistoryService]
+        SBS[SubscriptionService]
+        VAL[Validation]
+        FMT[Formatters]
+        EXC[Exceptions]
+    end
+
+    subgraph Infra["Infrastructure Layer"]
+        CON[Connection Manager]
+        DB[(Database)]
+        PTH[Paths]
+    end
+
+    CLI --&gt;|calls| Service
+    MCP --&gt;|calls| Service
+    HTTP --&gt;|calls| Service
+    Service --&gt;|uses| Infra
+    Infra --&gt;|queries| DB[(Browser History)]
+</code></pre></div>
+<h2 id="project-structure">Project Structure<a class="headerlink" href="#project-structure" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>chronicle-mcp/
+├── chronicle_mcp/
+│   ├── __init__.py          # Package exports
+│   ├── cli.py               # CLI commands
+│   ├── server.py            # Entry point (imports from protocols)
+│   ├── core/                # Business Logic Layer
+│   │   ├── __init__.py
+│   │   ├── _connection.py   # with_connection helper
+│   │   ├── services.py      # HistoryService - facade/delegate
+│   │   ├── search_service.py    # Search operations (search, recent, etc.)
+│   │   ├── analytics_service.py # Analytics (compare periods, productivity)
+│   │   ├── browser_service.py   # Browser listing (list_available_*)
+│   │   ├── bookmarks_service.py # Bookmarks and downloads
+│   │   ├── dedup_service.py     # Deduplication operations
+│   │   ├── domain_service.py    # Domain operations
+│   │   ├── history_service.py   # History operations (delete preview, sync, export)
+│   │   ├── subscription_service.py # Real-time subscriptions
+│   │   ├── validation.py    # Input validation functions
+│   │   ├── formatters.py    # Response formatting
+│   │   ├── exceptions.py    # Service-level exceptions
+│   │   ├── events.py        # Event types
+│   │   ├── realtime.py      # Real-time subscription manager
+│   │   └── categories.py    # URL categorization
+│   ├── protocols/           # Protocol Adapters
+│   │   ├── __init__.py
+│   │   ├── mcp.py           # MCP protocol adapter
+│   │   ├── http.py          # HTTP protocol adapter
+│   │   └── routes/          # HTTP route handlers
+│   ├── connection.py        # Database connection management
+│   ├── database.py          # Query operations
+│   ├── paths.py             # Browser path detection
+│   └── config.py            # Configuration loading
+├── tests/
+│   ├── conftest.py          # Pytest fixtures
+│   ├── unit/
+│   │   ├── core/           # Service layer tests
+│   │   ├── protocols/      # Protocol adapter tests
+│   │   └── infrastructure/ # Infrastructure tests
+│   └── integration/        # Integration tests
+├── Dockerfile
+├── pyproject.toml
+└── README.md
+</code></pre></div>
+<h2 id="component-responsibilities">Component Responsibilities<a class="headerlink" href="#component-responsibilities" title="Permanent link">&para;</a></h2>
+<h3 id="1-protocol-layer">1. Protocol Layer<a class="headerlink" href="#1-protocol-layer" title="Permanent link">&para;</a></h3>
+<p>Thin adapters that handle protocol-specific concerns:</p>
+<h4 id="cli-interface-chronicle_mcpclipy">CLI Interface (<code>chronicle_mcp/cli.py</code>)<a class="headerlink" href="#cli-interface-chronicle_mcpclipy" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Command-line parsing</li>
+<li>Delegates to appropriate protocol</li>
+<li>Process management (PID files, logging)</li>
+</ul>
+<h4 id="mcp-protocol-chronicle_mcpprotocolsmcppy">MCP Protocol (<code>chronicle_mcp/protocols/mcp.py</code>)<a class="headerlink" href="#mcp-protocol-chronicle_mcpprotocolsmcppy" title="Permanent link">&para;</a></h4>
+<ul>
+<li>FastMCP tool registration</li>
+<li>MCP-specific error handling (returns string errors)</li>
+<li>Calls HistoryService methods</li>
+</ul>
+<h4 id="http-protocol-chronicle_mcpprotocolshttppy">HTTP Protocol (<code>chronicle_mcp/protocols/http.py</code>)<a class="headerlink" href="#http-protocol-chronicle_mcpprotocolshttppy" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Starlette route handlers</li>
+<li>HTTP-specific error handling (returns JSONResponse with status codes)</li>
+<li>Calls HistoryService methods</li>
+</ul>
+<h3 id="2-service-layer-core">2. Service Layer (Core)<a class="headerlink" href="#2-service-layer-core" title="Permanent link">&para;</a></h3>
+<p>Contains all business logic, shared by all protocols. The service layer is split into a <strong>facade</strong> (<code>HistoryService</code>) and <strong>specialized service modules</strong>.</p>
+<h4 id="historyservice-chronicle_mcpcoreservicespy">HistoryService (<code>chronicle_mcp/core/services.py</code>)<a class="headerlink" href="#historyservice-chronicle_mcpcoreservicespy" title="Permanent link">&para;</a></h4>
+<p>Facade service that delegates to specialized service modules. Provides a unified API for all operations:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">HistoryService</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Facade service that delegates to specialized service modules."""</span>
+
+    <span class="n">_with_connection</span> <span class="o">=</span> <span class="nb">staticmethod</span><span class="p">(</span><span class="n">with_connection</span><span class="p">)</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">search_history</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">query</span><span class="p">,</span> <span class="n">limit</span><span class="p">,</span> <span class="n">browser</span><span class="p">,</span> <span class="n">format_type</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">search_service</span><span class="o">.</span><span class="n">search_history</span><span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="n">limit</span><span class="p">,</span> <span class="n">browser</span><span class="p">,</span> <span class="n">format_type</span><span class="p">)</span>
+</code></pre></div>
+<p><strong>Key Principle:</strong> All business logic lives in the specialized service modules. HistoryService is a thin wrapper that delegates to them.</p>
+<h4 id="specialized-service-modules">Specialized Service Modules<a class="headerlink" href="#specialized-service-modules" title="Permanent link">&para;</a></h4>
+<p>Each module handles a specific domain of functionality:</p>
+<h5 id="searchservice-chronicle_mcpcoresearch_servicepy">SearchService (<code>chronicle_mcp/core/search_service.py</code>)<a class="headerlink" href="#searchservice-chronicle_mcpcoresearch_servicepy" title="Permanent link">&para;</a></h5>
+<p>Handles all search-related operations:</p>
+<ul>
+<li><code>search_history()</code> - Keyword search</li>
+<li><code>get_recent_history()</code> - Recent visits</li>
+<li><code>count_visits()</code> - Domain visit counts</li>
+<li><code>list_top_domains()</code> - Top domains</li>
+<li><code>get_most_visited_pages()</code> - Most visited pages</li>
+<li><code>search_history_by_date()</code> - Date range search</li>
+<li><code>search_by_domain()</code> - Domain-specific search</li>
+<li><code>search_history_advanced()</code> - Advanced search with filters</li>
+</ul>
+<h5 id="analyticsservice-chronicle_mcpcoreanalytics_servicepy">AnalyticsService (<code>chronicle_mcp/core/analytics_service.py</code>)<a class="headerlink" href="#analyticsservice-chronicle_mcpcoreanalytics_servicepy" title="Permanent link">&para;</a></h5>
+<p>Handles analytics and insights:</p>
+<ul>
+<li><code>compare_time_periods()</code> - Compare browsing between periods</li>
+<li><code>analyze_productivity()</code> - Productivity scoring</li>
+<li><code>suggest_categories()</code> - URL categorization</li>
+<li><code>export_visualization()</code> - Chart.js compatible data</li>
+<li><code>generate_insights_report()</code> - Comprehensive reports</li>
+</ul>
+<h5 id="browserservice-chronicle_mcpcorebrowser_servicepy">BrowserService (<code>chronicle_mcp/core/browser_service.py</code>)<a class="headerlink" href="#browserservice-chronicle_mcpcorebrowser_servicepy" title="Permanent link">&para;</a></h5>
+<p>Handles browser listing:</p>
+<ul>
+<li><code>list_available_browsers()</code> - Browsers with history databases</li>
+<li><code>list_available_bookmarks()</code> - Browsers with bookmarks</li>
+<li><code>list_available_downloads()</code> - Browsers with downloads</li>
+</ul>
+<h5 id="bookmarksservice-chronicle_mcpcorebookmarks_servicepy">BookmarksService (<code>chronicle_mcp/core/bookmarks_service.py</code>)<a class="headerlink" href="#bookmarksservice-chronicle_mcpcorebookmarks_servicepy" title="Permanent link">&para;</a></h5>
+<p>Handles bookmarks and downloads:</p>
+<ul>
+<li><code>get_bookmarks()</code> - Get bookmarks with optional query filter</li>
+<li><code>get_downloads()</code> - Get download history with optional query filter</li>
+</ul>
+<h5 id="dedupservice-chronicle_mcpcorededup_servicepy">DedupService (<code>chronicle_mcp/core/dedup_service.py</code>)<a class="headerlink" href="#dedupservice-chronicle_mcpcorededup_servicepy" title="Permanent link">&para;</a></h5>
+<p>Handles history deduplication:</p>
+<ul>
+<li><code>find_duplicate_entries()</code> - Find duplicate URLs</li>
+<li><code>delete_duplicates()</code> - Preview removal only; deletion is not supported</li>
+</ul>
+<h5 id="domainservice-chronicle_mcpcoredomain_servicepy">DomainService (<code>chronicle_mcp/core/domain_service.py</code>)<a class="headerlink" href="#domainservice-chronicle_mcpcoredomain_servicepy" title="Permanent link">&para;</a></h5>
+<p>Handles domain-related operations:</p>
+<ul>
+<li><code>search_by_domain()</code> - Search within a host and its subdomains</li>
+</ul>
+<h5 id="historyservice-chronicle_mcpcorehistory_servicepy">HistoryService (<code>chronicle_mcp/core/history_service.py</code>)<a class="headerlink" href="#historyservice-chronicle_mcpcorehistory_servicepy" title="Permanent link">&para;</a></h5>
+<p>Handles history management:</p>
+<ul>
+<li><code>delete_history()</code> - Preview matching entries; deletion is not supported</li>
+<li><code>sync_history()</code> - Sync between browsers</li>
+<li><code>export_history()</code> - Export to CSV/JSON</li>
+</ul>
+<h5 id="subscriptionservice-chronicle_mcpcoresubscription_servicepy">SubscriptionService (<code>chronicle_mcp/core/subscription_service.py</code>)<a class="headerlink" href="#subscriptionservice-chronicle_mcpcoresubscription_servicepy" title="Permanent link">&para;</a></h5>
+<p>Records subscriptions; the servers publish no events:</p>
+<ul>
+<li><code>subscribe_to_history()</code> - Subscribe to changes</li>
+<li><code>unsubscribe_from_history()</code> - Unsubscribe</li>
+<li><code>get_subscription_status()</code> - Subscription info</li>
+</ul>
+<h4 id="validation-chronicle_mcpcorevalidationpy">Validation (<code>chronicle_mcp/core/validation.py</code>)<a class="headerlink" href="#validation-chronicle_mcpcorevalidationpy" title="Permanent link">&para;</a></h4>
+<p>Pure functions for input validation:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">validate_browser</span><span class="p">(</span><span class="n">browser</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="c1"># Returns lowercase browser name</span>
+    <span class="c1"># Raises ValidationError if invalid</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">validate_limit</span><span class="p">(</span><span class="n">limit</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">min_val</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">max_val</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+    <span class="c1"># Returns validated limit</span>
+    <span class="c1"># Raises ValidationError if out of range</span>
+</code></pre></div>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>validate_browser()</code> - Browser name validation</li>
+<li><code>validate_query()</code> - Query string validation</li>
+<li><code>validate_limit()</code> - Numeric limit validation</li>
+<li><code>validate_hours()</code> - Hours validation</li>
+<li><code>validate_format_type()</code> - Format type validation</li>
+<li><code>validate_domain()</code> - Domain validation</li>
+<li><code>validate_date_range()</code> - Date range validation</li>
+<li><code>validate_sort_by()</code> - Sort order validation</li>
+<li><code>validate_fuzzy_threshold()</code> - Fuzzy threshold validation</li>
+<li><code>validate_search_options()</code> - Search option validation</li>
+<li><code>validate_merge_strategy()</code> - Merge strategy validation</li>
+<li><code>validate_browsers_different()</code> - Browser difference check</li>
+<li><code>validate_exclude_domains()</code> - Exclude domains validation</li>
+</ul>
+<h4 id="formatters-chronicle_mcpcoreformatterspy">Formatters (<code>chronicle_mcp/core/formatters.py</code>)<a class="headerlink" href="#formatters-chronicle_mcpcoreformatterspy" title="Permanent link">&para;</a></h4>
+<p>Pure functions for response formatting:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">format_search_results</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">query</span><span class="p">,</span> <span class="n">format_type</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="c1"># Returns formatted string (markdown or JSON)</span>
+</code></pre></div>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>format_search_results()</code> - Search results formatting</li>
+<li><code>format_recent_results()</code> - Recent history formatting</li>
+<li><code>format_domain_visits()</code> - Visit count formatting</li>
+<li><code>format_top_domains()</code> - Top domains formatting</li>
+<li><code>format_most_visited_pages()</code> - Most visited pages formatting</li>
+<li><code>format_domain_search_results()</code> - Domain search formatting</li>
+<li><code>format_advanced_search_results()</code> - Advanced search formatting</li>
+<li><code>format_browser_stats()</code> - Stats formatting</li>
+<li><code>format_export()</code> - Export formatting</li>
+<li><code>format_delete_preview()</code> - Delete preview formatting</li>
+<li><code>format_delete_result()</code> - Delete result formatting</li>
+<li><code>format_sync_preview()</code> - Sync preview formatting</li>
+<li><code>format_sync_result()</code> - Sync result formatting</li>
+<li><code>format_available_browsers()</code> - Browser list formatting</li>
+<li><code>format_error_message()</code> - Error message formatting</li>
+</ul>
+<h4 id="exceptions-chronicle_mcpcoreexceptionspy">Exceptions (<code>chronicle_mcp/core/exceptions.py</code>)<a class="headerlink" href="#exceptions-chronicle_mcpcoreexceptionspy" title="Permanent link">&para;</a></h4>
+<p>Service-layer exception hierarchy:</p>
+<div class="highlight"><pre><span></span><code><span class="n">ServiceError</span> <span class="p">(</span><span class="n">base</span><span class="p">)</span>
+<span class="err">├──</span> <span class="n">ValidationError</span>
+<span class="err">├──</span> <span class="n">BrowserNotFoundError</span>
+<span class="err">├──</span> <span class="n">BrowserPathNotFoundError</span>
+<span class="err">├──</span> <span class="n">DatabaseLockedError</span>
+<span class="err">├──</span> <span class="n">PermissionDeniedError</span>
+<span class="err">├──</span> <span class="n">DatabaseError</span>
+<span class="err">├──</span> <span class="n">UnsupportedFormatError</span>
+<span class="err">├──</span> <span class="n">InvalidDateRangeError</span>
+<span class="err">└──</span> <span class="n">UnsupportedOperationError</span>
+</code></pre></div>
+<h3 id="3-infrastructure-layer">3. Infrastructure Layer<a class="headerlink" href="#3-infrastructure-layer" title="Permanent link">&para;</a></h3>
+<p>Low-level operations, protocol-agnostic.</p>
+<h4 id="connection-manager-chronicle_mcpconnectionpy">Connection Manager (<code>chronicle_mcp/connection.py</code>)<a class="headerlink" href="#connection-manager-chronicle_mcpconnectionpy" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Creates temporary copies of browser databases</li>
+<li>Manages database connections</li>
+<li>Handles cleanup</li>
+<li>Provides context manager for safe access</li>
+</ul>
+<h4 id="database-operations-chronicle_mcpdatabase">Database Operations (<code>chronicle_mcp/database/</code>)<a class="headerlink" href="#database-operations-chronicle_mcpdatabase" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Lives in the <code>chronicle_mcp/database/</code> package</li>
+<li>SQLite query execution</li>
+<li>URL sanitization</li>
+<li>Timestamp formatting</li>
+<li>Schema detection (Chrome/Firefox/Safari)</li>
+</ul>
+<h4 id="browser-paths-chronicle_mcppathspy">Browser Paths (<code>chronicle_mcp/paths.py</code>)<a class="headerlink" href="#browser-paths-chronicle_mcppathspy" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Browser path detection per OS</li>
+<li>Path expansion (environment variables, home directory)</li>
+<li>Glob pattern matching for Firefox profiles</li>
+</ul>
+<h2 id="data-flow">Data Flow<a class="headerlink" href="#data-flow" title="Permanent link">&para;</a></h2>
+<h3 id="service-layer-flow">Service Layer Flow<a class="headerlink" href="#service-layer-flow" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>┌─────────────────────────────────────────────────────────────────┐
+│                        Request Flow                              │
+└─────────────────────────────────────────────────────────────────┘
+
+  Client Request
+        │
+        ▼
+┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
+│  Protocol       │    │  Service Layer   │    │ Infrastructure  │
+│  Adapter        │───▶│  (HistoryService)│───▶│  Layer          │
+│  (HTTP/MCP/CLI) │    │                  │    │  (DB/Paths)     │
+└─────────────────┘    └──────────────────┘    └─────────────────┘
+        │                      │                       │
+        │              Validation                      │
+        │              Formatting                      │
+        │              Business Logic                  │
+        │                      │                       │
+        ▼                      ▼                       ▼
+  Response          Structured Data             SQLite Query
+  (Protocol-specific)  (dict)                    (Connection)
+</code></pre></div>
+<h3 id="example-search-history-flow">Example: Search History Flow<a class="headerlink" href="#example-search-history-flow" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>┌────────┐    ┌────────────┐    ┌────────────┐    ┌─────────┐    ┌────────┐
+│  HTTP  │───▶│ History   │───▶│ Validation │───▶│ Database│───▶│Result  │
+│ Client │    │ Service   │    │            │    │ Query   │    │Format  │
+└────────┘    └────────────┘    └────────────┘    └─────────┘    └────────┘
+                  │                  │                │
+                  │          validate_query()   query_history()
+                  │          validate_browser()  sanitize_url()
+                  │          validate_limit()    format_chrome_timestamp()
+                  │
+                  ▼
+          ┌───────────────┐
+          │ Return dict   │
+          │ {results,    │
+          │  count,      │
+          │  message}    │
+          └───────────────┘
+</code></pre></div>
+<h3 id="database-connection-flow">Database Connection Flow<a class="headerlink" href="#database-connection-flow" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>get_history_connection(browser)
+         │
+         ▼
+┌─────────────────────────────────┐
+│  1. Get browser path             │
+│     (paths.get_browser_path)    │
+└─────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────┐
+│  2. Validate path exists        │
+│     (os.path.exists)            │
+└─────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────┐
+│  3. Copy to temp file           │
+│     (shutil.copyfile)              │
+│     Temp: ~/AppData/Local/tmp   │
+└─────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────┐
+│  4. Open SQLite connection      │
+│     (sqlite3.connect)            │
+└─────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────┐
+│  5. Execute queries (yield)     │
+└─────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────┐
+│  6. Close connection &amp; cleanup   │
+│     (conn.close)                │
+│     (cleanup_temp_file)          │
+└─────────────────────────────────┘
+</code></pre></div>
+<h3 id="mcp-tool-registration-flow">MCP Tool Registration Flow<a class="headerlink" href="#mcp-tool-registration-flow" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>┌──────────────────────────────────────────────────────────────┐
+│                    MCP Tool Registration                       │
+└──────────────────────────────────────────────────────────────┘
+
+  server.py imports mcp from protocols/mcp.py
+         │
+         ▼
+  @tool decorator applied to functions
+         │
+         ▼
+  FastMCP.register_tool("search_history", fn)
+         │
+         ▼
+  AI Assistant calls tool via MCP protocol
+         │
+         ▼
+  ┌─────────────────────────────────────┐
+  │ MCP Handler                          │
+  │ 1. Parse tool arguments              │
+  │ 2. Call HistoryService.method()      │
+  │ 3. Handle ServiceError → error JSON  │
+  │ 4. Return the JSON envelope          │
+  └─────────────────────────────────────┘
+</code></pre></div>
+<h3 id="subscriptionreal-time-flow">Subscription/Real-time Flow<a class="headerlink" href="#subscriptionreal-time-flow" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>┌──────────────────────────────────────────────────────────────┐
+│                 Real-time Subscription Flow                   │
+└──────────────────────────────────────────────────────────────┘
+
+  Client calls subscribe_to_history(browser, event_types)
+         │
+         ▼
+  HistoryService.subscribe_history_changes()
+         │
+         ▼
+  SubscriptionManager.subscribe()
+         │
+         ├──▶ Create Subscription object
+         │         with callback &amp; event_types
+         │
+         ├──▶ Store in _subscriptions dict
+         │
+         └──▶ Return subscription_id
+
+  Only when library code publishes an event (the servers never do)
+         │
+         ▼
+  SubscriptionManager.publish_event()
+         │
+         ▼
+  Match subscriptions by browser + event_type
+         │
+         ▼
+  Execute callback(HistoryEvent)
+
+### Example: Search History
+
+```python
+# HTTP Protocol
+@app.route("/api/search", methods=["POST"])
+async def search_endpoint(request):
+    data = await request.json()
+    try:
+        result = HistoryService.search_history(
+            query=data["query"],
+            limit=data.get("limit", 5),
+            browser=data.get("browser", "chrome"),
+            format_type=data.get("format", "markdown")
+        )
+        return JSONResponse({"results": result["message"]})
+    except ServiceError as e:
+        return error_response(e.message, 400)
+
+# MCP Protocol
+@mcp.tool()
+def search_history(query, limit, browser, format_type):
+    try:
+        result = HistoryService.search_history(
+            query=query, limit=limit,
+            browser=browser, format_type=format_type
+        )
+        return result  # wrapped in a JSON envelope by the mcp_tool decorator
+    except ServiceError as e:
+        return handle_service_error(e)
+</code></pre></div>
+<h2 id="key-benefits-of-new-architecture">Key Benefits of New Architecture<a class="headerlink" href="#key-benefits-of-new-architecture" title="Permanent link">&para;</a></h2>
+<h3 id="1-single-source-of-truth">1. Single Source of Truth<a class="headerlink" href="#1-single-source-of-truth" title="Permanent link">&para;</a></h3>
+<ul>
+<li>All business logic in specialized service modules</li>
+<li>No code duplication between protocols</li>
+<li>Changes made once, applied everywhere</li>
+</ul>
+<h3 id="2-testability">2. Testability<a class="headerlink" href="#2-testability" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Service layer can be tested independently</li>
+<li>Pure validation/formatting functions are easy to test</li>
+<li>Protocol adapters are thin and mostly delegation</li>
+<li>Each service module can be tested in isolation</li>
+</ul>
+<h3 id="3-maintainability">3. Maintainability<a class="headerlink" href="#3-maintainability" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Clear separation of concerns</li>
+<li>Each service module has single responsibility</li>
+<li>Easy to understand and modify</li>
+<li>Facade pattern keeps API stable while internals evolve</li>
+</ul>
+<h3 id="4-extensibility">4. Extensibility<a class="headerlink" href="#4-extensibility" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Easy to add new protocols (WebSocket, gRPC, etc.)</li>
+<li>Just create new adapter in <code>protocols/</code></li>
+<li>Reuse existing service layer</li>
+<li>Add new service modules without touching existing code</li>
+</ul>
+<h3 id="5-error-handling-consistency">5. Error Handling Consistency<a class="headerlink" href="#5-error-handling-consistency" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Service layer raises exceptions</li>
+<li>Each protocol catches and converts appropriately</li>
+<li>MCP: JSON envelope with an error code</li>
+<li>HTTP: Status codes + JSON</li>
+</ul>
+<h2 id="security">Security<a class="headerlink" href="#security" title="Permanent link">&para;</a></h2>
+<p>All security features remain unchanged:</p>
+<h3 id="url-sanitization">URL Sanitization<a class="headerlink" href="#url-sanitization" title="Permanent link">&para;</a></h3>
+<p>Sensitive query parameters removed from URLs before returning.</p>
+<h3 id="privacy-first">Privacy-First<a class="headerlink" href="#privacy-first" title="Permanent link">&para;</a></h3>
+<ul>
+<li>All data stays local</li>
+<li>Temporary file copies deleted after each query</li>
+<li>No external servers contacted</li>
+</ul>
+<h2 id="migration-notes">Migration Notes<a class="headerlink" href="#migration-notes" title="Permanent link">&para;</a></h2>
+<p>If you were using the old structure:</p>
+<h3 id="old-imports">Old imports:<a class="headerlink" href="#old-imports" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">server</span><span class="w"> </span><span class="kn">import</span> <span class="n">mcp</span><span class="p">,</span> <span class="n">search_history</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chronicle_mcp.server_http</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_http_server</span>
+</code></pre></div>
+<h3 id="new-imports">New imports:<a class="headerlink" href="#new-imports" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">chronicle_mcp.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">mcp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chronicle_mcp.protocols.http</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_http_server</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chronicle_mcp.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">HistoryService</span>
+</code></pre></div>
+<hr />
+<h2 id="see-also">See Also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../CLI/">CLI Reference</a></li>
+<li><a href="../API/">API Documentation</a></li>
+<li><a href="../INSTALL/">Installation Guide</a></li>
+<li><a href="https://github.com/nikolasil/chronicle-mcp/blob/main/CONTRIBUTING.md">Contributing Guide</a></li>
+<li><a href="https://github.com/nikolasil/chronicle-mcp">GitHub Repository</a></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

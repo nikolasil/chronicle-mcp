@@ -1,0 +1,2295 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Secure, local-first MCP server for browser history">
+      
+      
+      
+        <link rel="canonical" href="https://nikolasil.github.io/chronicle-mcp/TROUBLESHOOTING/">
+      
+      
+        <link rel="prev" href="../BROWSER_SUPPORT/">
+      
+      
+        <link rel="next" href="../API_INDEX/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Troubleshooting - ChronicleMCP</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#troubleshooting-guide" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="ChronicleMCP" class="md-header__button md-logo" aria-label="ChronicleMCP" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ChronicleMCP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Troubleshooting
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/nikolasil/chronicle-mcp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="ChronicleMCP" class="md-nav__button md-logo" aria-label="ChronicleMCP" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ChronicleMCP
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/nikolasil/chronicle-mcp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../INSTALL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../MCP_CLIENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../USER_GUIDE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CLI/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BROWSER_SUPPORT/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Browser Support
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#table-of-contents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Table of Contents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#installation-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Installation Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#python-version-mismatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python Version Mismatch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#installation-fails-with-pip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation Fails with pip
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#package-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Package Not Found
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#browser-detection-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browser Detection Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Browser Detection Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#browser-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browser Not Found
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chromeedge-history-path-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chrome/Edge History Path Not Found
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#firefox-multiple-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firefox Multiple Profiles
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#database-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Database Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#database-locked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Locked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-permission-denied" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Permission Denied
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#corrupted-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Corrupted Database
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#permission-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Permission Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Permission Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#permission-denied-on-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Permission Denied on Windows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wsl-permission-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WSL Permission Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#performance-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Performance Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#slow-query-response" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slow Query Response
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#high-memory-usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        High Memory Usage
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connection-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connection Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Connection Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#http-server-wont-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP Server Won't Start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#daemon-mode-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Daemon Mode Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp-server-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP Server Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="MCP Server Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#mcp-tools-not-registered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP Tools Not Registered
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sse-mode-connection-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SSE Mode Connection Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#http-server-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP Server Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="HTTP Server Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#host-not-allowed-421-or-origin-not-allowed-403" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        "Host not allowed" (421) or "Origin not allowed" (403)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#json-decode-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON Decode Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#empty-responses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Empty Responses
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#getting-help" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting Help
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Getting Help">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#enable-debug-logging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enable Debug Logging
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check Version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#report-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Report Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See Also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    HTTP API
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API_INDEX/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API_ENDPOINTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Endpoints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API_EXAMPLES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Features
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Features
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ADVANCED_SEARCH/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advanced Search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ANALYTICS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analytics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../REALTIME/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscriptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../WEBHOOKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Webhooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CACHE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cache
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY_HARDENING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://nikolasil.github.io/chronicle-mcp/dev/bench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#table-of-contents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Table of Contents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#installation-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Installation Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#python-version-mismatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python Version Mismatch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#installation-fails-with-pip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation Fails with pip
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#package-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Package Not Found
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#browser-detection-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browser Detection Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Browser Detection Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#browser-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browser Not Found
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chromeedge-history-path-not-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chrome/Edge History Path Not Found
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#firefox-multiple-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firefox Multiple Profiles
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#database-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Database Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#database-locked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Locked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-permission-denied" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Permission Denied
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#corrupted-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Corrupted Database
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#permission-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Permission Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Permission Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#permission-denied-on-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Permission Denied on Windows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wsl-permission-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WSL Permission Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#performance-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Performance Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#slow-query-response" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slow Query Response
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#high-memory-usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        High Memory Usage
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connection-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connection Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Connection Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#http-server-wont-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP Server Won't Start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#daemon-mode-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Daemon Mode Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp-server-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP Server Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="MCP Server Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#mcp-tools-not-registered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP Tools Not Registered
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sse-mode-connection-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SSE Mode Connection Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#http-server-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP Server Issues
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="HTTP Server Issues">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#host-not-allowed-421-or-origin-not-allowed-403" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        "Host not allowed" (421) or "Origin not allowed" (403)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#json-decode-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON Decode Errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#empty-responses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Empty Responses
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#getting-help" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting Help
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Getting Help">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#enable-debug-logging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enable Debug Logging
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check Version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#report-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Report Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See Also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="troubleshooting-guide">Troubleshooting Guide<a class="headerlink" href="#troubleshooting-guide" title="Permanent link">&para;</a></h1>
+<p>Common issues and solutions for ChronicleMCP.</p>
+<h2 id="table-of-contents">Table of Contents<a class="headerlink" href="#table-of-contents" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#installation-issues">Installation Issues</a></li>
+<li><a href="#browser-detection-issues">Browser Detection Issues</a></li>
+<li><a href="#database-issues">Database Issues</a></li>
+<li><a href="#permission-issues">Permission Issues</a></li>
+<li><a href="#performance-issues">Performance Issues</a></li>
+<li><a href="#connection-issues">Connection Issues</a></li>
+<li><a href="#mcp-server-issues">MCP Server Issues</a></li>
+<li><a href="#http-server-issues">HTTP Server Issues</a></li>
+</ul>
+<hr />
+<h2 id="installation-issues">Installation Issues<a class="headerlink" href="#installation-issues" title="Permanent link">&para;</a></h2>
+<h3 id="python-version-mismatch">Python Version Mismatch<a class="headerlink" href="#python-version-mismatch" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>ERROR: Python version mismatch. Expected Python 3.10+</code></p>
+<p><strong>Solution:</strong> Ensure you have Python 3.10 or later installed:</p>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>--version<span class="w">  </span><span class="c1"># Should show Python 3.10.x or higher</span>
+</code></pre></div>
+<h3 id="installation-fails-with-pip">Installation Fails with pip<a class="headerlink" href="#installation-fails-with-pip" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>pip install -e .</code> fails with dependency errors</p>
+<p><strong>Solution:</strong>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>pip
+pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">".[dev]"</span>
+</code></pre></div></p>
+<h3 id="package-not-found">Package Not Found<a class="headerlink" href="#package-not-found" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>ModuleNotFoundError: No module named 'chronicle_mcp'</code></p>
+<p><strong>Solution:</strong> Reinstall the package:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>uninstall<span class="w"> </span>chronicle-mcp
+pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>.
+</code></pre></div>
+<hr />
+<h2 id="browser-detection-issues">Browser Detection Issues<a class="headerlink" href="#browser-detection-issues" title="Permanent link">&para;</a></h2>
+<h3 id="browser-not-found">Browser Not Found<a class="headerlink" href="#browser-not-found" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>BrowserNotFoundError: Could not find chrome history</code></p>
+<p><strong>Possible Causes:</strong></p>
+<ol>
+<li>Browser is not installed</li>
+<li>Browser path is non-standard</li>
+<li>No history data exists yet</li>
+</ol>
+<p><strong>Solutions:</strong></p>
+<ol>
+<li>
+<p>List available browsers:
+<div class="highlight"><pre><span></span><code>chronicle-mcp<span class="w"> </span>list-browsers
+</code></pre></div></p>
+</li>
+<li>
+<p>Check if your browser is in the <a href="../BROWSER_SUPPORT/">supported list</a></p>
+</li>
+<li>
+<p>Ensure you've visited some websites with the browser to create history</p>
+</li>
+</ol>
+<h3 id="chromeedge-history-path-not-found">Chrome/Edge History Path Not Found<a class="headerlink" href="#chromeedge-history-path-not-found" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>BrowserPathNotFoundError: Could not find chrome history at ...</code></p>
+<p><strong>Solution:</strong></p>
+<ol>
+<li>Verify Chrome/Edge is installed</li>
+<li>Ensure the browser has been run at least once</li>
+<li>Check that history database exists at the expected path</li>
+</ol>
+<p><strong>Standard Chrome path (Windows):</strong>
+<div class="highlight"><pre><span></span><code>%LOCALAPPDATA%\Google\Chrome\User Data\Default\History
+</code></pre></div></p>
+<p><strong>Standard Edge path (Windows):</strong>
+<div class="highlight"><pre><span></span><code>%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\History
+</code></pre></div></p>
+<h3 id="firefox-multiple-profiles">Firefox Multiple Profiles<a class="headerlink" href="#firefox-multiple-profiles" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> Only one Firefox profile is detected when you have multiple</p>
+<p><strong>Solution:</strong> ChronicleMCP uses the <code>*.default*</code> profile whose history was modified most recently. Use that profile once to select it.</p>
+<hr />
+<h2 id="database-issues">Database Issues<a class="headerlink" href="#database-issues" title="Permanent link">&para;</a></h2>
+<h3 id="database-locked">Database Locked<a class="headerlink" href="#database-locked" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>DatabaseLockedError: Unable to access chrome history database (locked)</code></p>
+<p><strong>Cause:</strong> The browser is currently open, preventing read access.</p>
+<p><strong>Solution:</strong></p>
+<ol>
+<li>Close the browser completely</li>
+<li>Wait a few seconds for the database to be released</li>
+<li>Try again</li>
+</ol>
+<h3 id="database-permission-denied">Database Permission Denied<a class="headerlink" href="#database-permission-denied" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>PermissionError: Permission denied accessing chrome history</code></p>
+<p><strong>Cause:</strong> Insufficient permissions to read the database file.</p>
+<p><strong>Solutions:</strong></p>
+<p><strong>Windows:</strong></p>
+<ul>
+<li>Run as Administrator</li>
+<li>Check file permissions on the History database file</li>
+</ul>
+<p><strong>macOS/Linux:</strong>
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>chown<span class="w"> </span><span class="nv">$USER</span>:<span class="nv">$USER</span><span class="w"> </span>~/Library/Application<span class="se">\ </span>Support/Google/Chrome/Default/History
+</code></pre></div></p>
+<h3 id="corrupted-database">Corrupted Database<a class="headerlink" href="#corrupted-database" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>DatabaseError: file is not a database</code> or <code>sqlite3.DatabaseError</code></p>
+<p><strong>Solution:</strong></p>
+<ol>
+<li>ChronicleMCP creates temporary copies of the database, so corruption is rare</li>
+<li>Try closing all browser instances and restarting</li>
+<li>If the problem persists, the original database may be corrupted</li>
+</ol>
+<hr />
+<h2 id="permission-issues">Permission Issues<a class="headerlink" href="#permission-issues" title="Permanent link">&para;</a></h2>
+<h3 id="permission-denied-on-windows">Permission Denied on Windows<a class="headerlink" href="#permission-denied-on-windows" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>PermissionError</code> when accessing browser data</p>
+<p><strong>Solutions:</strong></p>
+<ol>
+<li>
+<p><strong>Run as Administrator:</strong>
+<div class="highlight"><pre><span></span><code><span class="c1"># Run Command Prompt as Administrator</span>
+chronicle-mcp<span class="w"> </span>list-browsers
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Check file permissions:</strong></p>
+<ul>
+<li>Right-click on the History database file</li>
+<li>Properties → Security → Check permissions for your user</li>
+</ul>
+</li>
+<li>
+<p><strong>Check antivirus blocking:</strong></p>
+<ul>
+<li>Some antivirus software may block access to browser databases</li>
+</ul>
+</li>
+</ol>
+<h3 id="wsl-permission-issues">WSL Permission Issues<a class="headerlink" href="#wsl-permission-issues" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> Running in WSL and getting permission errors</p>
+<p><strong>Solution:</strong></p>
+<ul>
+<li>Ensure Windows files are mounted with correct permissions</li>
+<li>Consider running ChronicleMCP directly on Windows instead</li>
+</ul>
+<hr />
+<h2 id="performance-issues">Performance Issues<a class="headerlink" href="#performance-issues" title="Permanent link">&para;</a></h2>
+<h3 id="slow-query-response">Slow Query Response<a class="headerlink" href="#slow-query-response" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> Queries take very long to return results</p>
+<p><strong>Possible Causes:</strong></p>
+<ol>
+<li>Large history database (100K+ entries)</li>
+<li>Network-mounted filesystems</li>
+<li>Antivirus scanning</li>
+</ol>
+<p><strong>Solutions:</strong></p>
+<ol>
+<li>
+<p><strong>Limit results:</strong>
+<div class="highlight"><pre><span></span><code><span class="c1"># Use lower limits for faster responses</span>
+curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8080/api/search<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"query": "test", "limit": 5}'</span>
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Use recent history only:</strong>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8080/api/recent<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"hours": 24, "limit": 10}'</span>
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Check disk health:</strong>
+<div class="highlight"><pre><span></span><code><span class="c1"># Windows</span>
+chkdsk
+
+<span class="c1"># Linux</span>
+smartctl<span class="w"> </span>-a<span class="w"> </span>/dev/sda
+</code></pre></div></p>
+</li>
+</ol>
+<h3 id="high-memory-usage">High Memory Usage<a class="headerlink" href="#high-memory-usage" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> ChronicleMCP using excessive memory</p>
+<p><strong>Solution:</strong> Check for memory leaks in long-running processes:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Monitor memory usage</span>
+tasklist<span class="w"> </span><span class="p">|</span><span class="w"> </span>findstr<span class="w"> </span>python
+</code></pre></div>
+<hr />
+<h2 id="connection-issues">Connection Issues<a class="headerlink" href="#connection-issues" title="Permanent link">&para;</a></h2>
+<h3 id="http-server-wont-start">HTTP Server Won't Start<a class="headerlink" href="#http-server-wont-start" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>chronicle-mcp http</code> fails to start</p>
+<p><strong>Solutions:</strong></p>
+<ol>
+<li>
+<p><strong>Check port availability:</strong>
+<div class="highlight"><pre><span></span><code><span class="c1"># Windows</span>
+netstat<span class="w"> </span>-ano<span class="w"> </span><span class="p">|</span><span class="w"> </span>findstr<span class="w"> </span>:8080
+
+<span class="c1"># Linux/macOS</span>
+lsof<span class="w"> </span>-i<span class="w"> </span>:8080
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Kill existing process:</strong>
+<div class="highlight"><pre><span></span><code><span class="c1"># If another process is using port 8080</span>
+taskkill<span class="w"> </span>/PID<span class="w"> </span>&lt;PID&gt;<span class="w"> </span>/F
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Use different port:</strong>
+<div class="highlight"><pre><span></span><code>chronicle-mcp<span class="w"> </span>http<span class="w"> </span>--port<span class="w"> </span><span class="m">9090</span>
+</code></pre></div></p>
+</li>
+</ol>
+<h3 id="daemon-mode-issues">Daemon Mode Issues<a class="headerlink" href="#daemon-mode-issues" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> Server started in daemon mode but can't be stopped</p>
+<p><strong>Solutions:</strong></p>
+<ol>
+<li>
+<p><strong>Check PID file:</strong>
+<div class="highlight"><pre><span></span><code>cat<span class="w"> </span>%TEMP%<span class="se">\c</span>hronicle-mcp-8080.pid
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Kill by PID:</strong>
+<div class="highlight"><pre><span></span><code><span class="c1"># Windows</span>
+taskkill<span class="w"> </span>/PID<span class="w"> </span>&lt;PID&gt;<span class="w"> </span>/F
+
+<span class="c1"># Linux/macOS</span>
+<span class="nb">kill</span><span class="w"> </span>&lt;PID&gt;
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Clean up stale PID file:</strong>
+<div class="highlight"><pre><span></span><code><span class="c1"># If process is no longer running</span>
+del<span class="w"> </span>%TEMP%<span class="se">\c</span>hronicle-mcp-8080.pid
+</code></pre></div></p>
+</li>
+</ol>
+<hr />
+<h2 id="mcp-server-issues">MCP Server Issues<a class="headerlink" href="#mcp-server-issues" title="Permanent link">&para;</a></h2>
+<h3 id="mcp-tools-not-registered">MCP Tools Not Registered<a class="headerlink" href="#mcp-tools-not-registered" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> AI assistant doesn't see ChronicleMCP tools</p>
+<p><strong>Solution:</strong></p>
+<ol>
+<li>
+<p>Verify MCP server is running in stdio mode:
+<div class="highlight"><pre><span></span><code>chronicle-mcp<span class="w"> </span>mcp
+</code></pre></div></p>
+</li>
+<li>
+<p>Check tool registration:
+<div class="highlight"><pre><span></span><code>chronicle-mcp<span class="w"> </span>mcp<span class="w"> </span>--help
+</code></pre></div></p>
+</li>
+</ol>
+<h3 id="sse-mode-connection-issues">SSE Mode Connection Issues<a class="headerlink" href="#sse-mode-connection-issues" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> Can't connect to SSE endpoint</p>
+<p><strong>Solutions:</strong></p>
+<ol>
+<li>
+<p><strong>Check host binding:</strong>
+<div class="highlight"><pre><span></span><code>chronicle-mcp<span class="w"> </span>mcp<span class="w"> </span>--sse<span class="w"> </span>--host<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--port<span class="w"> </span><span class="m">8080</span>
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Firewall settings:</strong></p>
+<ul>
+<li>Ensure localhost is allowed through firewall</li>
+<li>Check that port 8080 is not blocked</li>
+</ul>
+</li>
+</ol>
+<hr />
+<h2 id="http-server-issues">HTTP Server Issues<a class="headerlink" href="#http-server-issues" title="Permanent link">&para;</a></h2>
+<h3 id="host-not-allowed-421-or-origin-not-allowed-403">"Host not allowed" (421) or "Origin not allowed" (403)<a class="headerlink" href="#host-not-allowed-421-or-origin-not-allowed-403" title="Permanent link">&para;</a></h3>
+<p>The server only accepts <code>localhost</code>, IP addresses and listed host names, and rejects cross-origin
+browser requests. List Docker or Kubernetes service names and web origins in <code>chronicle.toml</code> (or
+<code>CHRONICLE_ALLOWED_HOSTS</code> and <code>CHRONICLE_ALLOWED_ORIGINS</code>):</p>
+<div class="highlight"><pre><span></span><code><span class="k">[security]</span>
+<span class="n">allowed_hosts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"chronicle-mcp"</span><span class="p">]</span>
+<span class="n">allowed_origins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"http://localhost:3000"</span><span class="p">]</span>
+</code></pre></div>
+<h3 id="json-decode-errors">JSON Decode Errors<a class="headerlink" href="#json-decode-errors" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> <code>415</code> or <code>422</code> when sending JSON</p>
+<p><strong>Solution:</strong> Send valid JSON (422) with the <code>application/json</code> content type (415):</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8080/api/search<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"query": "test"}'</span>
+</code></pre></div>
+<h3 id="empty-responses">Empty Responses<a class="headerlink" href="#empty-responses" title="Permanent link">&para;</a></h3>
+<p><strong>Problem:</strong> API returns empty results</p>
+<p><strong>Solutions:</strong></p>
+<ol>
+<li>
+<p><strong>Verify browser has history:</strong>
+<div class="highlight"><pre><span></span><code>chronicle-mcp<span class="w"> </span>list-browsers
+</code></pre></div></p>
+</li>
+<li>
+<p><strong>Check query syntax:</strong></p>
+<ul>
+<li>Try simple queries first: <code>{"query": "test"}</code></li>
+<li>Avoid special characters unless using regex</li>
+</ul>
+</li>
+</ol>
+<hr />
+<h2 id="getting-help">Getting Help<a class="headerlink" href="#getting-help" title="Permanent link">&para;</a></h2>
+<h3 id="enable-debug-logging">Enable Debug Logging<a class="headerlink" href="#enable-debug-logging" title="Permanent link">&para;</a></h3>
+<p>Create <code>chronicle-mcp.toml</code> with:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[logging]</span>
+<span class="n">level</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"DEBUG"</span>
+<span class="n">json_format</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">file_path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"chronicle-mcp.log"</span>
+</code></pre></div>
+<h3 id="check-version">Check Version<a class="headerlink" href="#check-version" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>chronicle-mcp<span class="w"> </span>version
+</code></pre></div>
+<h3 id="report-issues">Report Issues<a class="headerlink" href="#report-issues" title="Permanent link">&para;</a></h3>
+<p>When reporting bugs, include:</p>
+<ol>
+<li>Output of <code>chronicle-mcp version</code></li>
+<li>Python version: <code>python --version</code></li>
+<li>Operating system and version</li>
+<li>Steps to reproduce</li>
+<li>Log file contents (if available)</li>
+</ol>
+<hr />
+<h2 id="see-also">See Also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../INSTALL/">Installation Guide</a></li>
+<li><a href="../BROWSER_SUPPORT/">Browser Support</a></li>
+<li><a href="../ARCHITECTURE/">Architecture</a></li>
+<li><a href="https://github.com/nikolasil/chronicle-mcp/issues">GitHub Issues</a></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
