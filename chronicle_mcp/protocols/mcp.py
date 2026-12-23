@@ -10,11 +10,13 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
-from typing import Any, Literal, TypedDict, TypeVar
+from typing import Annotated, Any, Literal, TypedDict, TypeVar, overload
 
 from fastmcp import FastMCP
+from mcp.types import ToolAnnotations
+from pydantic import BeforeValidator
 
-from chronicle_mcp.config import setup_logging
+from chronicle_mcp.config import get_version, setup_logging
 from chronicle_mcp.core import (
     BrowserNotFoundError,
     DatabaseError,
@@ -24,17 +26,36 @@ from chronicle_mcp.core import (
     ServiceError,
     ValidationError,
 )
+from chronicle_mcp.core.exceptions import UnsupportedOperationError
 from chronicle_mcp.core.formatters import format_error_message  # noqa: F401
+from chronicle_mcp.core.validation import validate_bool
+from chronicle_mcp.paths import (
+    get_available_bookmarks,
+    get_available_browsers,
+    get_available_downloads,
+)
 
 setup_logging()
 logger = logging.getLogger(__name__)
 
-mcp = FastMCP("Chronicle")
+mcp = FastMCP("Chronicle", version=get_version())
 
 T = TypeVar("T", bound=Callable[..., str])
 
 
-BrowserType = Literal["chrome", "edge", "firefox", "brave", "safari", "vivaldi", "opera"]
+READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+STATE_CHANGING = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
+
+
+def _lowercase(value: Any) -> Any:
+    return value.lower() if isinstance(value, str) else value
+
+
+BrowserType = Annotated[
+    Literal["chrome", "edge", "firefox", "brave", "safari", "vivaldi", "opera"],
+    BeforeValidator(_lowercase),
+]
 FormatType = Literal["markdown", "json"]
 SortOrder = Literal["date", "visit_count", "title"]
 MergeStrategy = Literal["latest", "combine", "dedupe"]
@@ -187,6 +208,8 @@ def get_error_code(error: Exception) -> str:
         return "PERMISSION_DENIED"
     elif isinstance(error, DatabaseError):
         return "DATABASE_ERROR"
+    elif isinstance(error, UnsupportedOperationError):
+        return "UNSUPPORTED_OPERATION"
     elif isinstance(error, ServiceError):
         return "SERVICE_ERROR"
     else:
@@ -205,6 +228,7 @@ def get_error_suggestion(error: Exception) -> str | None:
             "start_date": "Use ISO format (YYYY-MM-DD) for dates.",
             "end_date": "Use ISO format (YYYY-MM-DD) for dates.",
             "fuzzy_threshold": "Threshold must be between 0.0 and 1.0.",
+            "subscription_id": "Use get_subscription_status() without arguments to list active subscriptions.",
         }
         return suggestions.get(field)
     elif isinstance(error, BrowserNotFoundError):
@@ -213,7 +237,22 @@ def get_error_suggestion(error: Exception) -> str | None:
         return "Close the browser or wait a moment and try again. Browser databases are locked when the browser is running."
     elif isinstance(error, PermissionDeniedError):
         return "Check that your user has permission to access browser data directories."
+    elif isinstance(error, UnsupportedOperationError):
+        return "Do not retry: this operation is not supported, so the same call will always fail."
     return None
+
+
+def _available_alternatives(failed: str) -> list[str]:
+    """List the browsers that do have the kind of data that was missing for one browser."""
+    # The bookmark and download services pass e.g. "chrome (bookmarks not found)".
+    if "bookmarks" in failed:
+        available = get_available_bookmarks()
+    elif "downloads" in failed:
+        available = get_available_downloads()
+    else:
+        available = get_available_browsers()
+    name = failed.split(" ")[0].lower()
+    return [browser for browser in available if browser != name]
 
 
 def handle_service_error(error: Exception, correlation_id: str | None = None) -> str:
@@ -240,8 +279,7 @@ def handle_service_error(error: Exception, correlation_id: str | None = None) ->
         error_dict["field"] = error.field
     elif isinstance(error, BrowserNotFoundError):
         error_dict["field"] = "browser"
-        if hasattr(error, "browser"):
-            error_dict["valid_options"] = [error.browser]
+        error_dict["valid_options"] = _available_alternatives(error.browser)
 
     return json.dumps(
         {
@@ -253,14 +291,32 @@ def handle_service_error(error: Exception, correlation_id: str | None = None) ->
     )
 
 
-def mcp_tool(func: T) -> T:
+@overload
+def mcp_tool(func: T) -> T: ...
+
+
+@overload
+def mcp_tool(*, annotations: ToolAnnotations) -> Callable[[T], T]: ...
+
+
+def mcp_tool(
+    func: T | None = None, *, annotations: ToolAnnotations = READ_ONLY
+) -> T | Callable[[T], T]:
     """Decorator to register MCP tools with standardized error handling and response wrapping.
 
     This decorator wraps MCP tools with:
     - Consistent error handling with structured error responses
     - Response metadata (correlation ID, execution time)
     - Standardized response envelope
+
+    Used bare, the tool is annotated read-only; pass annotations for any other tool.
     """
+    if func is None:
+
+        def decorate(inner: T) -> T:
+            return mcp_tool(inner, annotations=annotations)  # type: ignore[call-overload, no-any-return]
+
+        return decorate
 
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> str:
@@ -302,7 +358,7 @@ def mcp_tool(func: T) -> T:
         except Exception as e:
             return handle_service_error(e, correlation_id)
 
-    mcp.tool()(wrapper)
+    mcp.tool(annotations=annotations)(wrapper)
     return wrapper  # type: ignore[return-value]
 
 
@@ -310,8 +366,11 @@ def mcp_tool(func: T) -> T:
 def list_available_browsers() -> str:
     """Returns a list of browsers with detected history databases on this system.
 
+    Chromium-family browsers (chrome, edge, brave, vivaldi, opera) and firefox work.
+    Safari may be detected but reading it is not reliable.
+
     Returns:
-        List of available browsers (chrome, edge, firefox)
+        JSON envelope with data.browsers (list of names) and data.message
     """
     result = HistoryService.list_available_browsers()
     return result  # type: ignore[return-value]
@@ -335,6 +394,9 @@ def search_history(
     - search_by_domain: Use when searching within a specific domain
     - get_recent_history: Use when looking at recent activity without specific query
 
+    Result: with matches, data is the list of rows, each [title, url, timestamp].
+    With none, data is an object with results (empty), count and message.
+
     Query examples:
         - "python tutorial" -> pages with both words in title/URL
         - "github.com/api" -> pages from GitHub containing /api
@@ -345,10 +407,11 @@ def search_history(
             Avoid single characters ("a") as they match too many results.
         limit: Maximum number of results to return (1-100, default: 5)
         browser: Browser to search - case insensitive
-        format_type: "markdown" for readable text, "json" for structured data
+        format_type: Format of data.message, "markdown" or "json".
+            Rows returned for matches are the same either way.
 
     Returns:
-        JSON envelope with success status, data.results list, and metadata
+        JSON envelope with success, data, meta and error
     """
     result = HistoryService.search_history(
         query=query, limit=limit, browser=browser, format_type=format_type
@@ -373,14 +436,18 @@ def get_recent_history(
     - search_history_by_date: Use when you need a specific date range (not just "last N hours")
     - list_top_domains: Use when you want aggregated domain stats, not individual visits
 
+    Result: with matches, data is the list of rows, each [title, url, timestamp].
+    With none, data is an object with results (empty), count and message.
+
     Args:
         hours: Number of hours to look back (1-8760, default: 24). Use 1 for last hour, 168 for last week.
         limit: Maximum number of results (1-100, default: 20)
         browser: Browser to search - case insensitive
-        format_type: "markdown" for readable text, "json" for structured data
+        format_type: Format of data.message, "markdown" or "json".
+            Rows returned for matches are the same either way.
 
     Returns:
-        JSON envelope with success status, data.results list, and metadata
+        JSON envelope with success, data, meta and error
     """
     result = HistoryService.get_recent_history(
         hours=hours, limit=limit, browser=browser, format_type=format_type
@@ -447,6 +514,7 @@ def search_history_by_date(
     """Search browser history within a specific date range.
 
     Use this tool when the user wants to find pages visited between two dates.
+    Dates are UTC and the range includes both the start and the end date.
     Good for "what did I browse last week" or researching past activity.
 
     Distinguishes from similar tools:
@@ -454,16 +522,20 @@ def search_history_by_date(
     - get_recent_history: Use for "last N hours" without specific dates
     - search_history_advanced: Use when you also need regex/fuzzy/domain exclusion
 
+    Result: with matches, data is the list of rows, each [title, url, timestamp].
+    With none, data is an object with results (empty), count and message.
+
     Args:
         query: Keywords to search in titles and URLs
-        start_date: Start date in ISO format (YYYY-MM-DD), inclusive
-        end_date: End date in ISO format (YYYY-MM-DD), inclusive
+        start_date: Start date in ISO format (YYYY-MM-DD), UTC, inclusive
+        end_date: End date in ISO format (YYYY-MM-DD), UTC, inclusive
         limit: Maximum number of results (1-100, default: 10)
         browser: Browser to search - case insensitive
-        format_type: "markdown" for readable text, "json" for structured data
+        format_type: Format of data.message, "markdown" or "json".
+            Rows returned for matches are the same either way.
 
     Returns:
-        JSON envelope with success status, data.results list, and metadata
+        JSON envelope with success, data, meta and error
     """
     result = HistoryService.search_history_by_date(
         query=query,
@@ -476,29 +548,29 @@ def search_history_by_date(
     return result  # type: ignore[return-value]
 
 
-@mcp_tool
+@mcp_tool(annotations=DESTRUCTIVE)
 def delete_history(
     query: str,
     limit: int = 100,
     browser: BrowserType = "chrome",
     confirm: bool = False,
 ) -> str:
-    """Delete history entries matching a query.
+    """Preview which history entries match a query. Nothing is ever deleted.
 
-    DANGER: This permanently deletes browser history. Use confirm=True to actually delete.
-
-    By default (confirm=False), returns a preview of how many entries would be deleted
-    without actually deleting them.
+    Deletion is not supported. With confirm=False (default) this returns how many entries
+    match. confirm=True returns an error; to delete history, the user must use the
+    browser's own "clear browsing data".
 
     Args:
-        query: Search term to match for deletion (case-insensitive)
-        limit: Maximum number of entries to delete (1-500, default: 100)
-        browser: Browser to delete from - case insensitive
-        confirm: Must be True to actually delete. False returns preview only.
+        query: Search term to match (case-insensitive)
+        limit: Maximum number of matching entries to count (1-500, default: 100)
+        browser: Browser to search - case insensitive
+        confirm: Leave False. True always fails with an error.
 
     Returns:
-        JSON envelope with success status, preview/delete count in data
+        JSON envelope with data.preview, data.query, data.count and data.message
     """
+    validate_bool(confirm, "confirm")
     result = HistoryService.delete_history(
         query=query, limit=limit, browser=browser, confirm=confirm
     )
@@ -524,17 +596,21 @@ def search_by_domain(
     - search_history_by_date: Use when you need date filtering too
     - search_history_advanced: Use when you also need regex/fuzzy/exclusion options
 
+    Result: with matches, data is the list of rows, each [title, url, timestamp].
+    With none, data is an object with results (empty), count and message.
+
     Args:
         domain: Domain to search within (e.g., 'github.com', 'docs.python.org').
             Do not include protocol or path.
         query: Optional search term to filter within the domain
         limit: Maximum number of results (1-100, default: 20)
         browser: Browser to search - case insensitive
-        format_type: "markdown" for readable text, "json" for structured data
+        format_type: Format of data.message, "markdown" or "json".
+            Rows returned for matches are the same either way.
         exclude_domains: List of domains to exclude from results
 
     Returns:
-        JSON envelope with success status, data.results list, and metadata
+        JSON envelope with success, data, meta and error
     """
     result = HistoryService.search_by_domain(
         domain=domain,
@@ -612,7 +688,7 @@ def export_history(
         browser: Browser to export from - case insensitive
 
     Returns:
-        JSON envelope with success status, data.content (exported data), and metadata
+        JSON envelope with success status, data.content (exported data), data.format
     """
     result = HistoryService.export_history(
         format_type=format_type, limit=limit, query=query, browser=browser
@@ -647,11 +723,15 @@ def search_history_advanced(
 
     Note: Cannot use both use_regex and use_fuzzy simultaneously.
 
+    Result: with matches, data is the list of rows, each [title, url, timestamp].
+    With none, data is an object with results (empty), count and message.
+
     Args:
         query: Keywords to search, or regex pattern if use_regex=True
         limit: Maximum number of results (1-100, default: 20)
         browser: Browser to search - case insensitive
-        format_type: "markdown" for readable text, "json" for structured data
+        format_type: Format of data.message, "markdown" or "json".
+            Rows returned for matches are the same either way.
         exclude_domains: List of domains to exclude from results
         sort_by: How to sort results - "date" (default), "visit_count", or "title"
         use_regex: Treat query as regex pattern (default: False)
@@ -659,7 +739,7 @@ def search_history_advanced(
         fuzzy_threshold: Similarity threshold for fuzzy matching (0.0-1.0, default: 0.6)
 
     Returns:
-        JSON envelope with success status, data.results list, and metadata
+        JSON envelope with success, data, meta and error
     """
     result = HistoryService.search_history_advanced(
         query=query,
@@ -675,34 +755,36 @@ def search_history_advanced(
     return result  # type: ignore[return-value]
 
 
-@mcp_tool
+@mcp_tool(annotations=DESTRUCTIVE)
 def sync_history(
     source_browser: BrowserType,
     target_browser: BrowserType,
     merge_strategy: MergeStrategy = "latest",
     dry_run: bool = True,
 ) -> str:
-    """Sync/copy browser history between browsers.
+    """Copy history from one browser into another browser's live database.
 
-    Use this tool to migrate history from one browser to another.
-    By default (dry_run=True), shows what would be done without making changes.
+    With dry_run=True (default), only reports how many entries would be copied.
+    With dry_run=False, this writes to the target browser's real history database:
+    the target browser must be closed first, and only Chromium-family targets
+    (chrome, edge, brave, vivaldi, opera) are supported. Firefox can be a source.
 
     Distinguishes from similar tools:
-    - export_history: Export to file, not to another browser
-    - delete_history: Removes entries, doesn't copy
+    - export_history: Returns history as CSV/JSON, changes nothing
 
     Args:
         source_browser: Browser to copy history FROM
         target_browser: Browser to copy history TO
-        merge_strategy: How to handle duplicates:
-            - "latest": Keep most recently visited (default)
-            - "combine": Keep all visits from both
-            - "dedupe": Remove exact duplicates
-        dry_run: If True, preview changes without applying them (default: True)
+        merge_strategy: What to do with pages the target already has:
+            - "latest": take the title and time of newer source entries (default)
+            - "combine": add the source visit counts; running it again adds them again
+            - "dedupe": leave them unchanged
+        dry_run: If True, preview without writing (default: True)
 
     Returns:
-        JSON envelope with success status, data about sync operation, and metadata
+        JSON envelope with data.dry_run, source, target, entries_count, merge_strategy, message
     """
+    validate_bool(dry_run, "dry_run")
     result = HistoryService.sync_history(
         source_browser=source_browser,
         target_browser=target_browser,
@@ -755,14 +837,18 @@ def get_bookmarks(
     - get_downloads: Shows download history, not bookmarks
     - search_history: Searches visit history, not saved bookmarks
 
+    Result: with matches, data is the list of rows, each [title, url].
+    With none, data is an object with results (empty), count and message.
+
     Args:
         query: Optional search term to filter bookmarks by title or URL
         limit: Maximum number of results (1-100, default: 50)
         browser: Browser to get bookmarks from - case insensitive
-        format_type: "markdown" for readable text, "json" for structured data
+        format_type: Format of data.message, "markdown" or "json".
+            Rows returned for matches are the same either way.
 
     Returns:
-        JSON envelope with success status, data.results list, and metadata
+        JSON envelope with success, data, meta and error
     """
     result = HistoryService.get_bookmarks(
         query=query,
@@ -788,14 +874,18 @@ def get_downloads(
     - get_bookmarks: Shows saved bookmarks, not downloads
     - export_history: Export to file format, not real-time retrieval
 
+    Result: with matches, data is the list of rows, each [title, url, timestamp].
+    With none, data is an object with results (empty), count and message.
+
     Args:
         query: Optional search term to filter downloads by filename or URL
         limit: Maximum number of results (1-100, default: 50)
         browser: Browser to get downloads from - case insensitive
-        format_type: "markdown" for readable text, "json" for structured data
+        format_type: Format of data.message, "markdown" or "json".
+            Rows returned for matches are the same either way.
 
     Returns:
-        JSON envelope with success status, data.results list, and metadata
+        JSON envelope with success, data, meta and error
     """
     result = HistoryService.get_downloads(
         query=query,
@@ -817,6 +907,7 @@ def compare_time_periods(
     """Compare browsing statistics between two time periods.
 
     Use this tool for analytics to understand how browsing patterns changed over time.
+    Dates are UTC and each period includes both its start and end date.
     Shows changes in total visits, unique URLs, top domains gained/lost, and category breakdown.
 
     Distinguishes from similar tools:
@@ -854,6 +945,7 @@ def analyze_productivity(
     Use this tool to understand how productively time is spent browsing.
     Returns a productivity score (0-100), grade (A-F), category breakdown,
     and actionable recommendations for improvement.
+    Without start_date and end_date, all history is analyzed. Dates are UTC and inclusive.
 
     Distinguishes from similar tools:
     - get_browser_stats: Overview stats, not productivity analysis
@@ -861,8 +953,9 @@ def analyze_productivity(
     - generate_insights_report: Broader report including productivity
 
     Args:
-        start_date: Optional start date in ISO format (YYYY-MM-DD). Defaults to last 7 days.
-        end_date: Optional end date in ISO format (YYYY-MM-DD). Defaults to today.
+        start_date: Optional start date (YYYY-MM-DD), UTC, inclusive
+        end_date: Optional end date (YYYY-MM-DD), UTC, inclusive.
+            Without start_date and end_date, all history is analyzed.
         browser: Browser to analyze - case insensitive
 
     Returns:
@@ -881,14 +974,15 @@ def suggest_categories(
     browser: BrowserType = "chrome",
     limit: int = 20,
 ) -> str:
-    """Suggest categories for uncategorized URLs in browsing history.
+    """List the most visited pages that have no category.
 
-    Use this tool to help organize browsing history by suggesting categories
-    (work, news, social, entertainment, etc.) for URLs that haven't been categorized.
+    Use this tool to find pages the productivity categories (work, news, social,
+    entertainment, etc.) do not cover. suggested_category is always null: decide on a
+    fitting category yourself from the title and URL.
 
     Args:
         browser: Browser to analyze - case insensitive
-        limit: Maximum number of suggestions (1-100, default: 20)
+        limit: Maximum number of pages (1-100, default: 20)
 
     Returns:
         JSON envelope with success status, data.uncategorized list, and metadata
@@ -967,35 +1061,24 @@ def generate_insights_report(
     return result  # type: ignore[return-value]
 
 
-@mcp_tool
+@mcp_tool(annotations=STATE_CHANGING)
 def subscribe_to_history(
     browser: BrowserType = "chrome",
     event_types: list[EventType] | None = None,
 ) -> str:
-    """Subscribe to real-time history changes for a browser.
+    """Register a subscription for history changes of a browser.
 
-    Use this tool to receive notifications when browser history changes.
-    Returns a subscription_id needed to receive events or unsubscribe.
-
-    Distinguishes from similar tools:
-    - get_subscription_status: Check subscription status without subscribing
-    - unsubscribe_from_history: Cancel an existing subscription
-
-    Event types available:
-    - history_added: New history entry created
-    - history_deleted: History entry deleted
-    - history_updated: History entry modified
-    - bookmark_added: New bookmark added
-    - bookmark_deleted: Bookmark removed
-    - download_added: New download recorded
-    - download_deleted: Download record removed
+    The subscription is recorded, but no events are delivered in this release.
+    Do not wait for notifications; use get_recent_history to check for new visits.
 
     Args:
         browser: Browser to subscribe to - case insensitive
-        event_types: List of event types to receive. If None, receives history_added and history_deleted.
+        event_types: Event types to register: history_added, history_deleted,
+            history_updated, bookmark_added, bookmark_deleted, download_added,
+            download_deleted. If None, registers history_added and history_deleted.
 
     Returns:
-        JSON envelope with success status, data.subscription_id, and metadata
+        JSON envelope with data.subscription_id, browser, event_types and counts
     """
     if event_types is None:
         event_types = ["history_added", "history_deleted"]
@@ -1008,37 +1091,37 @@ def subscribe_to_history(
     return result  # type: ignore[return-value]
 
 
-@mcp_tool
+@mcp_tool(annotations=STATE_CHANGING)
 def unsubscribe_from_history(subscription_id: str) -> str:
-    """Unsubscribe from history change notifications.
-
-    Use this tool to cancel a previously created subscription and stop
-    receiving real-time history change events.
+    """Remove a subscription created by subscribe_to_history.
 
     Args:
         subscription_id: The subscription ID returned from subscribe_to_history
 
     Returns:
-        JSON envelope with success status, data about the unsubscription, and metadata
+        JSON envelope with data about the removal; an error if the ID is unknown
     """
     result = HistoryService.unsubscribe_history_changes(subscription_id)
+    if not result.get("success", True):
+        raise ValidationError(f"Unknown subscription_id '{subscription_id}'", "subscription_id")
     return result  # type: ignore[return-value]
 
 
 @mcp_tool
 def get_subscription_status(subscription_id: str | None = None) -> str:
-    """Get subscription status or global event statistics.
+    """Get one subscription, or an overview of all registered subscriptions.
 
-    Use this tool to check the status of a specific subscription or see
-    overall event statistics for all subscriptions.
+    No events are delivered in this release, so event counts stay at zero.
 
     Args:
-        subscription_id: Optional specific subscription ID. If None, returns global stats.
+        subscription_id: Specific subscription ID. If None, returns all subscriptions.
 
     Returns:
-        JSON envelope with success status, data about subscription/event stats, and metadata
+        JSON envelope with data about the subscription(s); an error if the ID is unknown
     """
     result = HistoryService.get_subscription_status(subscription_id)
+    if subscription_id and "error" in result:
+        raise ValidationError(f"Unknown subscription_id '{subscription_id}'", "subscription_id")
     return result  # type: ignore[return-value]
 
 
@@ -1051,10 +1134,10 @@ def find_duplicate_history(
     """Find potential duplicate history entries based on URL similarity.
 
     Use this tool to identify duplicate or near-duplicate entries in browsing history,
-    which can help clean up cluttered history or reduce storage.
+    which shows where history is cluttered. Nothing is changed.
 
     Distinguishes from similar tools:
-    - delete_duplicate_history: Actually removes duplicates (requires confirm=True)
+    - delete_duplicate_history: Preview of duplicate removal (deletion is not supported)
     - delete_history: Deletes based on search query, not similarity
 
     Args:
@@ -1075,34 +1158,31 @@ def find_duplicate_history(
     return result  # type: ignore[return-value]
 
 
-@mcp_tool
+@mcp_tool(annotations=DESTRUCTIVE)
 def delete_duplicate_history(
     browser: BrowserType = "chrome",
     similarity_threshold: float = 0.9,
     keep_strategy: KeepStrategy = "most_visits",
     confirm: bool = False,
 ) -> str:
-    """Delete duplicate history entries.
+    """Preview duplicate history entries. Nothing is ever deleted.
 
-    DANGER: This permanently deletes duplicate history entries. Use confirm=True to actually delete.
-
-    By default (confirm=False), returns a preview of how many entries would be deleted
-    without actually deleting them.
-
-    Distinguishes from similar tools:
-    - find_duplicate_history: Just identifies duplicates, doesn't delete
-    - delete_history: Deletes based on search query, not similarity
+    Deletion is not supported. With confirm=False (default) this returns the duplicate
+    groups found. confirm=True returns an error; to delete history, the user must use
+    the browser's own "clear browsing data".
 
     Args:
-        browser: Browser to clean - case insensitive
+        browser: Browser to analyze - case insensitive
         similarity_threshold: URL similarity threshold (0.0-1.0, default: 0.9).
             Higher values = more strict matching.
-        keep_strategy: Which entry to keep - "most_visits" (default), "most_recent", or "first"
-        confirm: Must be True to actually delete. False returns preview only.
+        keep_strategy: "most_visits" (default), "most_recent", or "first"
+        confirm: Leave False. True always fails with an error.
 
     Returns:
-        JSON envelope with success status, data.preview/delete info, and metadata
+        JSON envelope with data.preview, data.duplicate_groups (first 10),
+        data.total_duplicates and data.message
     """
+    validate_bool(confirm, "confirm")
     result = HistoryService.delete_duplicates(
         browser=browser,
         similarity_threshold=similarity_threshold,

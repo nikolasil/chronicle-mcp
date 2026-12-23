@@ -1,9 +1,5 @@
 """Tests for server.py entry point."""
 
-import pytest
-
-pytestmark = pytest.mark.ci_excluded
-
 from unittest.mock import patch
 
 
@@ -77,3 +73,11 @@ class TestServerIntegration:
         from chronicle_mcp.protocols.mcp import mcp
 
         assert mcp is not None
+
+
+def test_server_docstring_lists_only_real_options():
+    """The entry point takes no subcommands or flags."""
+    import chronicle_mcp.server as server_module
+
+    assert "server dev" not in server_module.__doc__
+    assert "--help" not in server_module.__doc__

@@ -1,10 +1,13 @@
 """Tests for core formatter functions."""
 
+import csv
 import json
+from io import StringIO
 
 import pytest
 
 from chronicle_mcp.core.formatters import (
+    escape_csv_cell,
     format_advanced_search_results,
     format_available_browsers,
     format_bookmarks,
@@ -253,7 +256,8 @@ class TestFormatDeletePreview:
         assert "preview" in result.lower()
         assert "5 entries" in result
         assert "test" in result
-        assert "confirm=true" in result
+        assert "Nothing was deleted" in result
+        assert "confirm" not in result
 
 
 class TestFormatDeleteResult:
@@ -359,3 +363,55 @@ class TestFormatDownloads:
     def test_empty_downloads(self):
         result = format_downloads([], "markdown")
         assert "No downloads found" == result
+
+
+class TestUntrustedText:
+    """Page titles and filenames come from web pages."""
+
+    FORGED = "Real\n\n- **Fake**\r\n  URL: https://evil.example"
+    ESCAPED = "Real - \\*\\*Fake\\*\\* URL: https://evil.example"
+
+    @pytest.mark.parametrize(
+        "render",
+        [
+            lambda t, u: format_search_results([(t, u, "ts")], "q"),
+            lambda t, u: format_recent_results([(t, u, "ts")], 1),
+            lambda t, u: format_most_visited_pages([(t, u, 1)]),
+            lambda t, u: format_domain_search_results([(t, u, "ts")], "d", None),
+            lambda t, u: format_advanced_search_results([(t, u, "ts")], "q"),
+            lambda t, u: format_bookmarks([(t, u)]),
+            lambda t, u: format_downloads([(t, u, "ts")]),
+        ],
+    )
+    def test_markdown_cannot_be_forged(self, render):
+        output = render(self.FORGED, "https://a.example/\nx\u2028y")
+
+        assert f"- **{self.ESCAPED}**\n  URL: https://a.example/xy\n" in output + "\n"
+        assert output.count("\n- ") + output.startswith("- ") == 1
+
+    def test_markdown_escapes_special_characters(self):
+        output = format_bookmarks([("a\\b`c_d[e]<f>", "u")])
+
+        assert output == "- **a\\\\b\\`c\\_d\\[e\\]\\<f\\>**\n  URL: u"
+
+    def test_missing_title(self):
+        assert format_bookmarks([(None, "u")]) == "- **(untitled)**\n  URL: u"
+
+    def test_json_is_untouched(self):
+        output = format_bookmarks([(self.FORGED, "u")], "json")
+
+        assert json.loads(output)["bookmarks"][0]["title"] == self.FORGED
+
+    @pytest.mark.parametrize("prefix", ["=", "+", "-", "@", "\t", "\r"])
+    def test_csv_formula_cells_are_quoted(self, prefix):
+        assert escape_csv_cell(f"{prefix}1+1") == f"'{prefix}1+1"
+
+        output = format_export(
+            [{"title": f"{prefix}cmd", "url": f"{prefix}u", "timestamp": "ts"}], "csv"
+        )
+        rows = list(csv.reader(StringIO(output, newline="")))
+        assert rows[1] == [f"'{prefix}cmd", f"'{prefix}u", "ts"]
+
+    def test_csv_plain_cells_are_unchanged(self):
+        assert escape_csv_cell("a=b") == "a=b"
+        assert escape_csv_cell("") == ""

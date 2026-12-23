@@ -1,5 +1,7 @@
 """Tests for category system."""
 
+import pytest
+
 from chronicle_mcp.core.categories import (
     calculate_productivity_score,
     categorize_url,
@@ -175,3 +177,25 @@ class TestCategorizeUrls:
         urls = ["https://github.com/repo"]
         result = categorize_urls(urls)
         assert "uncategorized" in result
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://www.github.com/a", "work"),
+        ("https://gist.github.com/a", "work"),
+        ("https://GitHub.com:443/a", "work"),
+        ("https://guides.github.com/a", "learning"),
+        ("https://linkedin.com/learning", "learning"),
+        ("https://www.linkedin.com/learning/x", "learning"),
+        ("https://linkedin.com/learningx", "social"),
+        ("https://imdb.com/title/1", "entertainment"),
+        ("https://github.com.evil.io/a", None),
+        ("https://dropbox.com/", None),
+        ("https://example.com/?u=https://github.com", None),
+        ("ftp://github.com/a", None),
+        ("http://[github.com", None),
+    ],
+)
+def test_categorize_url_matches_hosts(url, expected):
+    assert categorize_url(url) == expected

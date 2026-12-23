@@ -1,12 +1,74 @@
 """Tests for CLI functionality."""
 
+import asyncio
+import os
+import signal
+import socket
+import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 import pytest
+from click.testing import CliRunner
+from fastmcp import Client
 
 from chronicle_mcp import cli
+from chronicle_mcp.protocols import mcp as mcp_server
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture
+def daemon_dir(tmp_path, monkeypatch):
+    """Keep PID and log files in a private directory and never probe real ports."""
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(cli, "_port_open", lambda host, port: False)
+    monkeypatch.setattr(cli, "DAEMON_START_TIMEOUT", 0.0)
+    return tmp_path
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def server_env(tmp_path):
+    return {
+        **os.environ,
+        "PYTHONPATH": str(REPO_ROOT),
+        "TMPDIR": str(tmp_path),
+        "TEMP": str(tmp_path),
+        "TMP": str(tmp_path),
+        "FASTMCP_CHECK_FOR_UPDATES": "off",
+    }
+
+
+def wait_for_port(port, process=None):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        assert process is None or process.poll() is None, "server exited"
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                return
+        except OSError:
+            time.sleep(0.1)
+    raise AssertionError(f"nothing listening on port {port}")
+
+
+def kill_tree(pid):
+    """Kill a server started by a test, including the child of a venv launcher."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 class TestCLI:
@@ -250,12 +312,13 @@ class TestMCPCommand:
         from chronicle_mcp.cli import cli
 
         runner = CliRunner()
-        # Mock run_http_server to prevent actual server start
-        with patch("chronicle_mcp.protocols.http.run_http_server") as mock_server:
-            mock_server.side_effect = SystemExit(0)
+        with patch.object(mcp_server, "run") as mock_run:
             result = runner.invoke(cli, ["mcp", "--sse", "--host", "0.0.0.0", "--port", "9090"])
-        # Help or error expected since we're not actually running the server
-        assert result.exit_code in [0, 1, 2]
+        assert result.exit_code == 0
+        assert result.stdout == ""
+        kwargs = mock_run.call_args.kwargs
+        assert (kwargs["transport"], kwargs["host"], kwargs["port"]) == ("sse", "0.0.0.0", 9090)
+        assert [m.cls.__name__ for m in kwargs["middleware"]] == ["LocalRequestGuard"]
 
 
 class TestHTTPCommand:
@@ -298,19 +361,186 @@ class TestHTTPCommand:
         # Exit code varies based on whether server starts
         assert result.exit_code in [0, 1, 2]
 
-    def test_http_daemon_option(self):
-        """Test HTTP with daemon option."""
-        from click.testing import CliRunner
+    def test_http_daemon_option(self, daemon_dir):
+        """The parent spawns a marked child and records its PID."""
+        with patch("chronicle_mcp.cli.subprocess.Popen") as popen:
+            popen.return_value.pid = 4321
+            popen.return_value.poll.return_value = None
+            result = CliRunner().invoke(cli.cli, ["http", "--port", "8080", "--daemon"])
 
-        from chronicle_mcp.cli import cli
+        assert result.exit_code == 0, result.output
+        assert (daemon_dir / "chronicle-mcp-8080.pid").read_text() == "4321"
+        command = popen.call_args.args[0]
+        assert command[1:4] == ["-m", "chronicle_mcp", "http"]
+        assert command[-1] == "--foreground"
+        assert popen.call_args.kwargs["env"]["_CHRONICLE_DAEMON_CHILD"] == "1"
+        if os.name != "nt":
+            assert popen.call_args.kwargs["start_new_session"] is True
+            for name in ("chronicle-mcp-8080.pid", "chronicle-mcp-8080.log"):
+                assert (daemon_dir / name).stat().st_mode & 0o777 == 0o600
 
-        runner = CliRunner()
-        # Mock run_http_server to prevent actual server start
-        with patch("chronicle_mcp.protocols.http.run_http_server") as mock_server:
-            mock_server.side_effect = SystemExit(0)
-            result = runner.invoke(cli, ["http", "--port", "8080", "--daemon"])
-        # Daemon mode should work or fail gracefully
-        assert result.exit_code in [0, 1, 2]
+    def test_daemon_reports_a_child_that_died(self, daemon_dir):
+        with patch("chronicle_mcp.cli.subprocess.Popen") as popen:
+            popen.return_value.pid = 4321
+            popen.return_value.poll.return_value = 1
+            result = CliRunner().invoke(cli.cli, ["http", "--daemon"])
+
+        assert result.exit_code == 1
+        assert "Server failed to start" in result.output
+        assert not (daemon_dir / "chronicle-mcp-8080.pid").exists()
+
+    @pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
+    def test_daemon_does_not_follow_a_log_symlink(self, daemon_dir):
+        target = daemon_dir / "victim"
+        target.write_text("keep")
+        (daemon_dir / "chronicle-mcp-8080.log").symlink_to(target)
+        with patch("chronicle_mcp.cli.subprocess.Popen") as popen:
+            result = CliRunner().invoke(cli.cli, ["http", "--daemon"])
+        assert result.exit_code == 1
+        assert target.read_text() == "keep"
+        popen.assert_not_called()
+
+    def test_running_server_is_not_replaced(self, daemon_dir):
+        pid_file = daemon_dir / "chronicle-mcp-8080.pid"
+        pid_file.write_text(str(os.getpid()))
+        with patch("chronicle_mcp.protocols.http.run_http_server") as run_server:
+            result = CliRunner().invoke(cli.cli, ["http"])
+        assert result.exit_code == 1
+        assert f"already running with PID {os.getpid()}" in result.output
+        run_server.assert_not_called()
+
+    def test_daemon_child_ignores_its_own_pid_file(self, daemon_dir, monkeypatch):
+        pid_file = daemon_dir / "chronicle-mcp-8080.pid"
+        pid_file.write_text(str(os.getpid()))
+        monkeypatch.setenv("_CHRONICLE_DAEMON_CHILD", "1")
+        with patch("chronicle_mcp.protocols.http.run_http_server") as run_server:
+            result = CliRunner().invoke(cli.cli, ["http"])
+        assert result.exit_code == 0
+        assert pid_file.read_text() == str(os.getpid())
+        run_server.assert_called_once()
+
+    def test_environment_options(self, daemon_dir, monkeypatch):
+        monkeypatch.setenv("CHRONICLE_HOST", "127.0.0.2")
+        monkeypatch.setenv("CHRONICLE_PORT", "9123")
+        monkeypatch.setenv("CHRONICLE_BROWSER", "Firefox")
+        with patch("chronicle_mcp.protocols.http.run_http_server") as run_server:
+            result = CliRunner().invoke(cli.cli, ["http"])
+        assert result.exit_code == 0
+        run_server.assert_called_once_with(host="127.0.0.2", port=9123, default_browser_="firefox")
+
+    def test_browser_from_config_file(self, daemon_dir, monkeypatch, tmp_path):
+        config_file = tmp_path / "config.toml"
+        config_file.write_text('[default]\nbrowser = "brave"\n')
+        monkeypatch.delenv("CHRONICLE_BROWSER", raising=False)
+        monkeypatch.setenv("CHRONICLE_CONFIG", str(config_file))
+        with patch("chronicle_mcp.protocols.http.run_http_server") as run_server:
+            result = CliRunner().invoke(cli.cli, ["http"])
+        assert result.exit_code == 0
+        assert run_server.call_args.kwargs["default_browser_"] == "brave"
+
+    def test_invalid_browser_stops_startup(self, daemon_dir):
+        with patch("chronicle_mcp.protocols.http.run_http_server") as run_server:
+            result = CliRunner().invoke(cli.cli, ["http", "--browser", "netscape"])
+        assert result.exit_code == 2
+        assert "Invalid browser 'netscape'" in result.output
+        run_server.assert_not_called()
+
+
+class TestProcessHelpers:
+    """PID file and liveness helpers."""
+
+    def test_read_pid(self, tmp_path):
+        pid_file = tmp_path / "x.pid"
+        assert cli._read_pid(pid_file) is None
+        for content in ("", "abc", "-1", "0"):
+            pid_file.write_text(content)
+            assert cli._read_pid(pid_file) is None, content
+        pid_file.write_text(" 42\n")
+        assert cli._read_pid(pid_file) == 42
+
+    def test_pid_alive(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
+        )
+        try:
+            assert cli._pid_alive(process.pid) is True
+            # The check itself must not terminate the process
+            assert process.poll() is None
+        finally:
+            process.communicate(timeout=30)
+        assert cli._pid_alive(process.pid) is False
+
+
+class TestRealServers:
+    """Start real processes and always stop them."""
+
+    def test_daemon_starts_and_is_recognised(self, tmp_path):
+        port = free_port()
+        env = server_env(tmp_path)
+        pid_file = tmp_path / f"chronicle-mcp-{port}.pid"
+        command = [sys.executable, "-m", "chronicle_mcp", "http", "--port", str(port)]
+        output = tmp_path / "out.txt"
+        try:
+            with open(output, "w") as out:
+                first = subprocess.run(
+                    [*command, "--daemon"], env=env, stdout=out, stderr=out, timeout=60
+                )
+            assert first.returncode == 0, output.read_text()
+            wait_for_port(port)
+            health = httpx.get(f"http://127.0.0.1:{port}/health", trust_env=False)
+            assert health.status_code == 200
+            assert cli._pid_alive(int(pid_file.read_text())) is True
+
+            second = subprocess.run(
+                [*command, "--daemon"], env=env, capture_output=True, text=True, timeout=60
+            )
+            assert second.returncode == 1
+            assert "already running" in second.stderr
+        finally:
+            pid = cli._read_pid(pid_file)
+            if pid is not None:
+                kill_tree(pid)
+
+    def test_stdio_mode_writes_nothing_to_stdout(self, tmp_path):
+        result = subprocess.run(
+            [sys.executable, "-m", "chronicle_mcp", "mcp"],
+            env=server_env(tmp_path),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=60,
+        )
+        assert result.stdout == b""
+        assert b"Starting ChronicleMCP MCP server (stdio)" in result.stderr
+
+    def test_sse_serves_mcp_behind_the_guard(self, tmp_path):
+        port = free_port()
+        log = tmp_path / "sse.log"
+        with open(log, "w") as out:
+            process = subprocess.Popen(
+                [sys.executable, "-m", "chronicle_mcp", "mcp", "--sse", "--port", str(port)],
+                env=server_env(tmp_path),
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=out,
+                start_new_session=os.name != "nt",
+            )
+        try:
+            wait_for_port(port, process)
+
+            async def list_tools():
+                async with Client(f"http://127.0.0.1:{port}/sse") as client:
+                    return [tool.name for tool in await client.list_tools()]
+
+            names = asyncio.run(asyncio.wait_for(list_tools(), 30))
+            assert "search_history" in names
+
+            url = f"http://127.0.0.1:{port}/sse"
+            rebound = httpx.get(url, headers={"host": "evil.example"}, trust_env=False)
+            cross = httpx.get(url, headers={"origin": "http://evil.example"}, trust_env=False)
+            assert (rebound.status_code, cross.status_code) == (421, 403)
+        finally:
+            kill_tree(process.pid)
+            process.wait(30)
 
 
 class TestStatusCommand:

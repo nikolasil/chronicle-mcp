@@ -1,319 +1,91 @@
 # Security Hardening Guide
 
-## Table of Contents
+ChronicleMCP gives whoever can talk to it your browsing history. It is meant to run on your own
+machine, for your own clients.
 
-1. [Overview](#overview)
-2. [Environment Security](#environment-security)
-3. [Network Security](#network-security)
-4. [Data Protection](#data-protection)
-5. [Access Control](#access-control)
-6. [Monitoring and Auditing](#monitoring-and-auditing)
-7. [Production Deployment](#production-deployment)
+## No Authentication
 
----
+The HTTP and SSE servers have **no authentication**. Anyone who can reach the port can read your
+history. Prefer stdio mode (`chronicle-mcp mcp`), which opens no port.
 
-## Overview
+## Network
 
-ChronicleMCP is designed with security in mind, but proper configuration is essential for safe operation. This guide covers best practices for deploying ChronicleMCP in production environments.
+- Keep the default `127.0.0.1` binding. The server logs a warning when bound elsewhere.
+- For remote access, use an SSH tunnel or VPN, or put a reverse proxy that authenticates users in
+  front of the server. TLS alone does not restrict who can connect.
 
----
+## Host and Origin Checks
 
-## Environment Security
+To block DNS rebinding and cross-site browser requests, the servers:
 
-### Environment Variables
+- reject a `Host` other than `localhost`, an IP address or a listed name (421)
+- reject an `Origin` that is neither the server's own nor listed (403)
+- require `Content-Type: application/json` on request bodies (415)
 
-Never commit sensitive data to version control.
-
-```bash
-# Use environment variables for secrets
-export CHRONICLE_API_KEY="your-api-key-here"
-export SENTRY_DSN="https://your-sentry-dsn"
-
-# Use .env files (add to .gitignore)
-echo ".env" >> .gitignore
-```
-
-### Secrets Management
+These checks do not stop a program on your network from connecting by IP address.
 
 ```toml
-# config.toml - Never commit this file!
 [security]
-api_key = "${CHRONICLE_API_KEY}"
+allowed_hosts = ["chronicle.internal", "chronicle-mcp"]
+allowed_origins = ["http://localhost:3000"]
 ```
 
-### Container Security
+The same lists can be set with `CHRONICLE_ALLOWED_HOSTS` and `CHRONICLE_ALLOWED_ORIGINS` (comma
+separated). Wildcards are ignored. Behind a reverse proxy, list the public host name if the proxy
+forwards it.
 
-```dockerfile
-# Use non-root user
-FROM python:3.11-slim
-RUN groupadd -r appgroup && useradd -r -g appgroup appuser
-USER appuser
-```
+## Rate Limiting
 
----
-
-## Network Security
-
-### Binding to localhost
-
-By default, ChronicleMCP binds to `127.0.0.1` for security.
-
-```bash
-# Only bind to localhost
-chronicle-mcp http --host 127.0.0.1 --port 8080
-```
-
-### TLS/HTTPS
-
-For production, use a reverse proxy with TLS.
-
-```nginx
-# nginx.conf
-server {
-    listen 443 ssl;
-    ssl_certificate /path/to/cert.pem;
-    ssl_certificate_key /path/to/key.pem;
-
-    location / {
-        proxy_pass http://127.0.0.1:8080;
-    }
-}
-```
-
-### Firewall Rules
-
-```bash
-# Allow only local access
-iptables -A INPUT -i lo -j ACCEPT
-iptables -A INPUT -s 127.0.0.1 -j ACCEPT
-iptables -A INPUT -j DROP
-```
-
----
+Built in, per client IP address: 100 requests per minute, 30 for search, recent and count, 10 for
+delete. Health and metrics endpoints are exempt. Behind a proxy all clients share the proxy's limit.
 
 ## Data Protection
 
-### URL Sanitization
+- Sensitive query and fragment parameters are removed from returned URLs, for example `token`,
+  `session`, `key`, `password`, `auth`, `sid`, `access_token`, `refresh_token`, `id_token`, `code`,
+  `client_secret`, `signature` and `api_key`. The list is fixed. Secrets in URL paths or page titles
+  are not removed.
+- History is copied to a private temporary directory, readable by the owner only, and removed after
+  each query.
+- History is never deleted. The only operation that writes to a browser database is a
+  `sync_history` call with `dry_run=False`.
+- MCP clients receive the results and may send them to their model provider.
 
-ChronicleMCP automatically removes sensitive query parameters.
+## Containers
 
-```python
-# These parameters are automatically removed:
-SENSITIVE_PARAMS = {
-    "token", "session", "key", "password", "auth", "sid",
-    "access_token", "api_key", "apikey", "api-secret",
-    "secret", "api_token", "apitoken", "bearer", "jwt",
-    "csrf", "xsrf", "nonce", "salt", "hash"
-}
-```
-
-### Custom Sensitive Parameters
-
-```python
-# In config.toml
-[security]
-custom_sensitive_params = ["my_secret", "private_token"]
-```
-
-### Temporary Files
-
-History databases are copied to temporary files that are automatically cleaned up.
-
-```python
-import tempfile
-import os
-
-# Files are created in system temp directory
-# with restricted permissions (0o600)
-temp_file = tempfile.NamedTemporaryFile(delete=True)
-```
-
----
-
-## Access Control
-
-### API Keys
-
-Implement API key authentication for HTTP endpoints.
-
-```python
-# Middleware for API key validation
-from fastapi import Request, HTTPException
-
-async def verify_api_key(request: Request):
-    api_key = request.headers.get("X-API-Key")
-    if api_key != os.getenv("CHRONICLE_API_KEY"):
-        raise HTTPException(status_code=401, detail="Invalid API key")
-```
-
-### Rate Limiting
-
-```python
-from slowapi import Limiter
-from slowapi.util import get_remote_address
-
-limiter = Limiter(key_func=get_remote_address)
-
-@app.route("/api/search")
-@limiter.limit("10/minute")
-async def search():
-    pass
-```
-
-### IP Allowlisting
-
-```python
-ALLOWED_IPS = {"127.0.0.1", "192.168.1.100"}
-
-async def check_ip(request):
-    client_ip = request.client.host
-    if client_ip not in ALLOWED_IPS:
-        raise HTTPException(status_code=403, detail="IP not allowed")
-```
-
----
-
-## Monitoring and Auditing
-
-### Structured Logging
-
-```python
-import json
-import logging
-
-class JSONFormatter(logging.Formatter):
-    def format(self, record):
-        log_entry = {
-            "timestamp": self.formatTime(record, "%Y-%m-%dT%H:%M:%SZ"),
-            "level": record.levelname,
-            "message": record.getMessage(),
-            "module": record.module,
-        }
-        return json.dumps(log_entry)
-```
-
-### Audit Log
-
-```python
-AUDIT_LOG = []
-
-def log_audit_event(event_type: str, details: dict):
-    entry = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "type": event_type,
-        "details": details,
-    }
-    AUDIT_LOG.append(entry)
-```
-
-### Metrics with Prometheus
-
-```python
-from prometheus_client import Counter, Histogram
-
-REQUEST_COUNT = Counter('chronicle_requests_total', 'Total requests')
-REQUEST_LATENCY = Histogram('chronicle_request_duration_seconds', 'Request latency')
-
-@app.route("/metrics")
-async def metrics():
-    return Response(content=generate_latest(), media_type="text/plain")
-```
-
----
-
-## Production Deployment
-
-### Docker Compose
+The image runs as a non-root user. Publish the port on localhost only:
 
 ```yaml
-version: '3.8'
 services:
   chronicle-mcp:
     image: ghcr.io/nikolasil/chronicle-mcp:latest
     ports:
       - "127.0.0.1:8080:8080"
     environment:
-      - CHRONICLE_LOG_LEVEL=INFO
+      - CHRONICLE_ALLOWED_HOSTS=chronicle-mcp
     volumes:
-      - chronicle-data:/data
+      - ${HOME}/.config/google-chrome/Default/History:/home/chronicle/.config/google-chrome/Default/History:ro
     restart: unless-stopped
-
-volumes:
-  chronicle-data:
 ```
 
-### Kubernetes
+In Kubernetes, list every Service DNS name clients use in `CHRONICLE_ALLOWED_HOSTS`, and restrict
+access with a NetworkPolicy.
 
 ```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: chronicle-mcp-config
-data:
-  CHRONICLE_HOST: "0.0.0.0"
-  CHRONICLE_PORT: "8080"
-  CHRONICLE_LOG_LEVEL: "INFO"
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: chronicle-mcp
-spec:
-  replicas: 1
-  template:
-    spec:
-      containers:
-      - name: chronicle-mcp
-        image: ghcr.io/nikolasil/chronicle-mcp:latest
-        ports:
-        - containerPort: 8080
-        envFrom:
-        - configMapRef:
-            name: chronicle-mcp-config
+env:
+  - name: CHRONICLE_ALLOWED_HOSTS
+    value: "chronicle-mcp,chronicle-mcp.default.svc.cluster.local"
 ```
 
-### Health Checks
+## Logging
 
-```python
-from fastapi import APIRouter
+Set `[logging] json_format = true` and `file_path` in the config file for structured logs. There is
+no audit log.
 
-router = APIRouter()
+## Checklist
 
-@router.get("/health")
-async def health():
-    return {"status": "healthy"}
-
-@router.get("/ready")
-async def ready():
-    return {"status": "ready"}
-```
-
-### Graceful Shutdown
-
-```python
-import signal
-import sys
-
-def signal_handler(sig, frame):
-    print("Shutting down gracefully...")
-    sys.exit(0)
-
-signal.signal(signal.SIGTERM, signal_handler)
-signal.signal(signal.SIGINT, signal_handler)
-```
-
----
-
-## Security Checklist
-
-- [ ] Use HTTPS in production
-- [ ] Enable API key authentication
-- [ ] Implement rate limiting
-- [ ] Use environment variables for secrets
-- [ ] Bind to localhost or internal network
-- [ ] Enable structured logging
-- [ ] Set up audit logging
-- [ ] Configure health checks
-- [ ] Use non-root container user
-- [ ] Keep dependencies updated
-- [ ] Run security audits regularly
+- [ ] Use stdio mode if you do not need a server
+- [ ] Keep the server on `127.0.0.1`
+- [ ] Put an authenticating proxy in front of any remote access
+- [ ] List only the hosts and origins you need
+- [ ] Keep ChronicleMCP up to date

@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from chronicle_mcp.paths import (
     BOOKMARK_PATHS,
     BROWSER_PATHS,
@@ -135,3 +137,96 @@ class TestDownloadPathDetection:
         for browser in DOWNLOAD_PATHS:
             assert browser in DOWNLOAD_PATHS
             assert isinstance(DOWNLOAD_PATHS[browser], dict)
+
+
+_CHROMIUM_LOCATIONS = [
+    ("chrome", "Windows", "local/Google/Chrome/User Data/Default"),
+    ("chrome", "Darwin", "home/Library/Application Support/Google/Chrome/Default"),
+    ("chrome", "Linux", "home/.config/google-chrome/Default"),
+    ("edge", "Windows", "local/Microsoft/Edge/User Data/Default"),
+    ("edge", "Darwin", "home/Library/Application Support/Microsoft Edge/Default"),
+    ("edge", "Linux", "home/.config/microsoft-edge/Default"),
+    ("brave", "Windows", "local/BraveSoftware/Brave-Browser/User Data/Default"),
+    ("brave", "Darwin", "home/Library/Application Support/BraveSoftware/Brave-Browser/Default"),
+    ("brave", "Linux", "home/.config/BraveSoftware/Brave-Browser/Default"),
+    ("vivaldi", "Windows", "local/Vivaldi/User Data/Default"),
+    ("vivaldi", "Darwin", "home/Library/Application Support/Vivaldi/Default"),
+    ("vivaldi", "Linux", "home/.config/vivaldi/Default"),
+    ("opera", "Windows", "roaming/Opera Software/Opera Stable/Default"),
+    ("opera", "Windows", "roaming/Opera Software/Opera Stable"),
+    ("opera", "Darwin", "home/Library/Application Support/com.operasoftware.Opera"),
+    ("opera", "Linux", "home/.config/opera"),
+]
+
+_FIREFOX_PROFILES = [
+    ("Windows", "roaming/Mozilla/Firefox/Profiles"),
+    ("Darwin", "home/Library/Application Support/Firefox/Profiles"),
+    ("Linux", "home/.mozilla/firefox"),
+]
+
+
+def _fake_os(monkeypatch, root, os_name):
+    """Resolve path patterns for any OS inside a fake home, on any host."""
+    import chronicle_mcp.paths as paths
+
+    def expand(pattern):
+        return (
+            pattern.replace("\\", "/")
+            .replace("%LocalAppData%", f"{root.as_posix()}/local")
+            .replace("%AppData%", f"{root.as_posix()}/roaming")
+            .replace("~", f"{root.as_posix()}/home")
+        )
+
+    monkeypatch.setattr(paths, "get_os_name", lambda: os_name)
+    monkeypatch.setattr(paths, "expand_path", expand)
+
+
+def _make_file(path, mtime=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+    if mtime is not None:
+        os.utime(path, (mtime, mtime))
+
+
+@pytest.mark.parametrize("browser,os_name,profile", _CHROMIUM_LOCATIONS)
+def test_chromium_paths(monkeypatch, tmp_path, browser, os_name, profile):
+    _fake_os(monkeypatch, tmp_path, os_name)
+    history = tmp_path / profile / "History"
+    bookmarks = tmp_path / profile / "Bookmarks"
+    _make_file(history)
+    _make_file(bookmarks)
+
+    assert Path(get_browser_path(browser)) == history
+    assert Path(get_download_path(browser)) == history
+    assert Path(get_bookmark_path(browser)) == bookmarks
+
+
+def test_opera_prefers_default_profile(monkeypatch, tmp_path):
+    _fake_os(monkeypatch, tmp_path, "Windows")
+    stable = tmp_path / "roaming/Opera Software/Opera Stable"
+    _make_file(stable / "History")
+    _make_file(stable / "Default" / "History")
+
+    assert Path(get_browser_path("opera")) == stable / "Default" / "History"
+
+
+@pytest.mark.parametrize("os_name,profiles", _FIREFOX_PROFILES)
+@pytest.mark.parametrize("newer", ["aaaa.default", "bbbb.default-release"])
+def test_firefox_newest_profile_wins(monkeypatch, tmp_path, os_name, profiles, newer):
+    _fake_os(monkeypatch, tmp_path, os_name)
+    for name in ("aaaa.default", "bbbb.default-release"):
+        _make_file(
+            tmp_path / profiles / name / "places.sqlite", 2_000_000 if name == newer else 1_000_000
+        )
+    expected = tmp_path / profiles / newer / "places.sqlite"
+
+    for getter in (get_browser_path, get_bookmark_path, get_download_path):
+        assert Path(getter("firefox")) == expected
+
+
+def test_find_glob_path_skips_vanished_match(monkeypatch, tmp_path):
+    kept = tmp_path / "a.db"
+    _make_file(kept)
+    monkeypatch.setattr("glob.glob", lambda pattern: [str(tmp_path / "gone.db"), str(kept)])
+
+    assert find_glob_path(str(tmp_path / "*.db")) == str(kept)

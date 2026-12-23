@@ -22,7 +22,7 @@
 | Firefox | ✅ Supported | Firefox |
 | Edge | ✅ Supported | Chrome |
 | Brave | ✅ Supported | Chrome |
-| Safari | ✅ Supported | Safari |
+| Safari | ⚠️ Not reliable | Safari |
 | Vivaldi | ✅ Supported | Chrome |
 | Opera | ✅ Supported | Chrome |
 
@@ -58,13 +58,13 @@ search_history("python", browser="chrome")
 
 | Platform | Path |
 |----------|------|
-| Windows | `%AppData%\Mozilla\Firefox\Profiles\*.default\places.sqlite` |
-| macOS | `~/Library/Mozilla/Firefox/Profiles/*.default/places.sqlite` |
-| Linux | `~/.mozilla/firefox/*.default/places.sqlite` |
+| Windows | `%AppData%\Mozilla\Firefox\Profiles\*.default*\places.sqlite` |
+| macOS | `~/Library/Application Support/Firefox/Profiles/*.default*/places.sqlite` |
+| Linux | `~/.mozilla/firefox/*.default*/places.sqlite` |
 
 ### Database Schema
 
-- **Tables**: `moz_places`, `moz_visits`
+- **Tables**: `moz_places`, `moz_historyvisits`
 - **Columns**: `title`, `url` (from moz_places), `visit_date` (microseconds since 1970-01-01)
 
 ### Example
@@ -103,9 +103,9 @@ search_history("microsoft docs", browser="edge")
 
 | Platform | Path |
 |----------|------|
-| Windows | `%LocalAppData%\BraveSoftware\Brave-Default\History` |
-| macOS | `~/Library/Application Support/BraveSoftware/Brave-Default/History` |
-| Linux | `~/.config/BraveSoftware/Brave-Default/History` |
+| Windows | `%LocalAppData%\BraveSoftware\Brave-Browser\User Data\Default\History` |
+| macOS | `~/Library/Application Support/BraveSoftware/Brave-Browser/Default/History` |
+| Linux | `~/.config/BraveSoftware/Brave-Browser/Default/History` |
 
 ### Database Schema
 
@@ -134,6 +134,7 @@ search_history("privacy", browser="brave")
 
 ### Limitations
 
+- **Not reliable**: it may be detected but reading it can fail
 - Only available on macOS
 - Browser must be closed to access the database
 
@@ -151,7 +152,7 @@ search_history("apple", browser="safari")
 
 | Platform | Path |
 |----------|------|
-| Windows | `%LocalAppData%\Vivaldi\Default\History` |
+| Windows | `%LocalAppData%\Vivaldi\User Data\Default\History` |
 | macOS | `~/Library/Application Support/Vivaldi/Default/History` |
 | Linux | `~/.config/vivaldi/Default/History` |
 
@@ -173,7 +174,7 @@ search_history("vivaldi", browser="vivaldi")
 
 | Platform | Path |
 |----------|------|
-| Windows | `%AppData%\Opera Software\Opera Stable\History` |
+| Windows | `%AppData%\Opera Software\Opera Stable\Default\History` |
 | macOS | `~/Library/Application Support/com.operasoftware.Opera/History` |
 | Linux | `~/.config/opera/History` |
 
@@ -197,7 +198,7 @@ search_history("opera", browser="opera")
 | Firefox | ✅ | ✅ | ✅ |
 | Edge | ✅ | ✅ | ✅ |
 | Brave | ✅ | ✅ | ✅ |
-| Safari | ❌ | ✅ | ❌ |
+| Safari | ❌ | ⚠️ | ❌ |
 | Vivaldi | ✅ | ✅ | ✅ |
 | Opera | ✅ | ✅ | ✅ |
 
@@ -225,19 +226,17 @@ chronicle-mcp list-browsers
 # Check file permissions
 ls -la ~/.config/google-chrome/Default/History
 
-# On Linux, you may need to chmod the file
-chmod 644 ~/.config/google-chrome/Default/History
 ```
 
 ### Multiple Profiles
 
-ChronicleMCP uses the default profile. For other profiles, specify the path manually:
+ChronicleMCP uses the default profile. From Python, another database file can be opened like this:
 
 ```python
 # Using direct path for non-default profile
 from chronicle_mcp.connection import get_history_connection
 from chronicle_mcp.database import query_history
 
-with get_history_connection("/path/to/profile/History") as conn:
+with get_history_connection("chrome", path="/path/to/profile/History") as conn:
     results = query_history(conn, "query", 10)
 ```

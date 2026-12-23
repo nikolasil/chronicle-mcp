@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chronicle-mcp"
-version = "1.5.3"
+version = "1.6.0"
 description = "MCP server for secure local browser history access"
 readme = "README.md"
 license = {text = "MIT"}
@@ -24,7 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
-    "fastmcp>=0.2.0,<4.0.0",
+    "fastmcp>=2.13.0,<4.0.0",
     "click>=8.0.0,<9.0.0",
     "httpx>=0.25.0,<0.29.0",
     "starlette>=0.35.0,<1.7.0",
@@ -82,7 +82,6 @@ markers = [
     "safari: marks tests for Safari browser",
     "vivaldi: marks tests for Vivaldi browser",
     "opera: marks tests for Opera browser",
-    "ci_excluded: marks tests excluded from CI due to environment-specific behavior",
 ]
 
 [tool.pytest-cov]

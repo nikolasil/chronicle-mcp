@@ -77,7 +77,7 @@ class SqlBuilder:
 
         where_clause = getattr(self, "_where_clauses", None)
         if where_clause:
-            where_str = " AND ".join(where_clause)
+            where_str = " AND ".join(f"({clause})" for clause in where_clause)
             query = f"{query} WHERE {where_str}"
 
         order_column = getattr(self, "_order_column", None)
@@ -128,17 +128,17 @@ def build_search_query(
     """
     col_str = ", ".join(columns)
     query = f"SELECT {col_str} FROM {table}"
+    params: list[Any] = []
 
     if conditions:
         where_parts = []
-        params: list[Any] = []
         for cond in conditions:
             if isinstance(cond, str):
                 where_parts.append(cond)
             else:
                 where_parts.append(cond[0])
                 params.extend(cond[1:])
-        query = f"{query} WHERE {' AND '.join(where_parts)}"
+        query = f"{query} WHERE {' AND '.join(f'({part})' for part in where_parts)}"
 
     if order_by:
         direction = order_dir.upper() if order_dir.upper() in ("ASC", "DESC") else "DESC"
@@ -165,16 +165,16 @@ def build_delete_query(
         Tuple of (sql_string, params_list)
     """
     query = f"DELETE FROM {table}"
+    params: list[Any] = []
 
     if conditions:
         where_parts = []
-        params: list[Any] = []
         for cond in conditions:
             if isinstance(cond, str):
                 where_parts.append(cond)
             else:
                 where_parts.append(cond[0])
                 params.extend(cond[1:])
-        query = f"{query} WHERE {' AND '.join(where_parts)}"
+        query = f"{query} WHERE {' AND '.join(f'({part})' for part in where_parts)}"
 
     return query, params

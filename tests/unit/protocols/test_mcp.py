@@ -3,9 +3,7 @@
 These tests verify the MCP tool functions for bookmarks and downloads.
 """
 
-import pytest
-
-pytestmark = pytest.mark.ci_excluded
+import json
 
 from chronicle_mcp.core.exceptions import (
     BrowserNotFoundError,
@@ -120,22 +118,24 @@ class TestGetBookmarksMCP:
         result = get_bookmarks(browser="invalid")
         assert "invalid" in result.lower() or "Invalid" in result
 
-    def test_get_bookmarks_with_query(self, monkeypatch):
-        """Test get_bookmarks with query parameter."""
-        from chronicle_mcp.core import services
+    def test_get_bookmarks_with_query(self, monkeypatch, tmp_path):
+        """A query returns exactly the matching bookmark rows."""
+        from chronicle_mcp.core import bookmarks_service
 
-        def mock_get_bookmarks(*args, **kwargs):
-            return {
-                "results": [("GitHub", "https://github.com")],
-                "count": 1,
-                "browser": "chrome",
-                "message": "Found 1 bookmarks",
-            }
+        entries = [
+            {"type": "url", "name": "GitHub", "url": "https://github.com/"},
+            {"type": "url", "name": "Python", "url": "https://python.org/"},
+        ]
+        path = tmp_path / "Bookmarks"
+        path.write_text(
+            json.dumps({"roots": {"bookmark_bar": {"type": "folder", "children": entries}}})
+        )
+        monkeypatch.setattr(bookmarks_service, "get_bookmark_path", lambda browser: str(path))
 
-        monkeypatch.setattr(services.HistoryService, "get_bookmarks", mock_get_bookmarks)
+        response = json.loads(get_bookmarks(query="github", browser="chrome"))
 
-        result = get_bookmarks(query="github", browser="chrome")
-        assert isinstance(result, str)
+        assert response["data"] == [["GitHub", "https://github.com/"]]
+        assert response["meta"]["result_count"] == 1
 
     def test_get_bookmarks_unexpected_error(self, monkeypatch):
         """Test get_bookmarks with unexpected error."""
@@ -275,18 +275,15 @@ class TestListAvailableBrowsersMCP:
         from chronicle_mcp.core import services
 
         def mock_list_available_browsers():
-            return {
-                "browsers": ["chrome", "firefox"],
-                "message": "Available browsers: chrome, firefox",
-            }
+            return {"browsers": ["chrome", "firefox"], "message": "Found 2 browsers"}
 
         monkeypatch.setattr(
             services.HistoryService, "list_available_browsers", mock_list_available_browsers
         )
 
-        result = list_available_browsers()
-        assert isinstance(result, str)
-        assert "chrome" in result.lower() or "firefox" in result.lower()
+        response = json.loads(list_available_browsers())
+
+        assert response["data"]["browsers"] == ["chrome", "firefox"]
 
     def test_list_available_browsers_error(self, monkeypatch):
         """Test error handling."""
@@ -306,23 +303,16 @@ class TestListAvailableBrowsersMCP:
 class TestSearchHistoryMCP:
     """Tests for search_history MCP tool."""
 
-    def test_search_history_basic(self, monkeypatch):
-        """Test basic search."""
-        from chronicle_mcp.core import services
+    def test_search_history_basic(self, mock_chrome_path):
+        """A search returns exactly the matching rows, newest first."""
+        response = json.loads(search_history(query="python", limit=5, browser="chrome"))
 
-        def mock_search_history(*args, **kwargs):
-            return {
-                "results": [("Test", "https://example.com", "2024-01-01")],
-                "count": 1,
-                "query": "test",
-                "message": "Found 1 result for 'test'",
-            }
-
-        monkeypatch.setattr(services.HistoryService, "search_history", mock_search_history)
-
-        result = search_history(query="test", limit=5, browser="chrome")
-        assert isinstance(result, str)
-        assert "test" in result.lower()
+        assert response["success"] is True
+        assert [row[:2] for row in response["data"]] == [
+            ["Python SQLite Tutorial", "https://stackoverflow.com/questions/123"],
+            ["Python Tutorial", "https://docs.python.org/3/tutorial/"],
+        ]
+        assert response["meta"]["result_count"] == 2
 
     def test_search_history_validation_error(self, monkeypatch):
         """Test with validation error."""
@@ -386,24 +376,12 @@ class TestGetRecentHistoryMCP:
 class TestCountVisitsMCP:
     """Tests for count_visits MCP tool."""
 
-    def test_count_visits_basic(self, monkeypatch):
-        """Test counting visits."""
-        from chronicle_mcp.core import services
+    def test_count_visits_basic(self, mock_chrome_path):
+        """Visits of every page on the domain are summed."""
+        response = json.loads(count_visits(domain="github.com", browser="chrome"))
 
-        def mock_count_visits(*args, **kwargs):
-            return {
-                "domain": "github.com",
-                "browser": "chrome",
-                "count": 42,
-                "message": "github.com has 42 visits in chrome",
-            }
-
-        monkeypatch.setattr(services.HistoryService, "count_visits", mock_count_visits)
-
-        result = count_visits(domain="github.com", browser="chrome")
-        assert isinstance(result, str)
-        assert "github.com" in result
-        assert "42" in result
+        assert response["data"]["count"] == 18
+        assert response["meta"]["result_count"] == 18
 
     def test_count_visits_validation_error(self, monkeypatch):
         """Test with validation error."""

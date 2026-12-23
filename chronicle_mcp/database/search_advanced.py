@@ -4,18 +4,63 @@ This module provides advanced search capabilities including domain filtering,
 regex search, fuzzy matching, and multi-option search.
 """
 
+import os
 import re
 import sqlite3
 import threading
+from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
+from chronicle_mcp.database.history_queries import detect_schema, get_schema_columns
 from chronicle_mcp.database.sql_builder import build_search_query
 from chronicle_mcp.database.timestamps import (
+    BROWSER_EPOCHS,
     format_chrome_timestamp,
     format_firefox_timestamp,
     format_safari_timestamp,
 )
-from chronicle_mcp.database.utils import fuzzy_match_score, sanitize_url
+from chronicle_mcp.database.utils import fuzzy_match_score, sanitize_url, url_in_domain
+
+FUZZY_CANDIDATE_LIMIT = 5000
+SYNC_BUSY_TIMEOUT_SECONDS = 5.0
+
+_sync_lock = threading.Lock()
+
+
+def _history_source(
+    conn: sqlite3.Connection,
+) -> tuple[dict[str, str], Callable[[int], str], list[tuple[str, ...]]]:
+    """Return the columns, timestamp formatter and base conditions for a database."""
+    conn.create_function("url_in_domain", 2, url_in_domain, deterministic=True)
+    schema = detect_schema(conn)
+    cols = dict(get_schema_columns(schema))
+    formatter = {
+        "firefox": format_firefox_timestamp,
+        "safari": format_safari_timestamp,
+    }.get(schema, format_chrome_timestamp)
+    conditions: list[tuple[str, ...]] = []
+    cols["title_expr"] = cols["title_col"]
+    if schema == "firefox":
+        # moz_places also holds bookmarks and other pages that were never visited
+        conditions.append((f"{cols['timestamp_col']} > 0",))
+        cols["title_expr"] = f"COALESCE({cols['title_col']}, '')"
+    return cols, formatter, conditions
+
+
+def _order_for(cols: dict[str, str], sort_by: str) -> tuple[str, str]:
+    """Return the ORDER BY column and direction for a sort option."""
+    return {
+        "date": (cols["timestamp_col"], "DESC"),
+        "visit_count": (cols["visit_count_col"], "DESC"),
+        "title": (cols["title_col"], "ASC"),
+    }.get(sort_by, (cols["timestamp_col"], "DESC"))
+
+
+def _exclusions(cols: dict[str, str], exclude_domains: list[str] | None) -> list[tuple[str, ...]]:
+    return [
+        (f"NOT url_in_domain({cols['url_col']}, ?)", domain) for domain in exclude_domains or []
+    ]
 
 
 def search_by_domain(
@@ -39,30 +84,27 @@ def search_by_domain(
         List of (title, url, timestamp) tuples
     """
     cursor = conn.cursor()
-    conditions: list[tuple[str, ...]] = [("url LIKE ?", f"%{domain}%")]
+    cols, format_ts, conditions = _history_source(conn)
+    title_col, url_col = cols["title_col"], cols["url_col"]
+    conditions.append((f"url_in_domain({url_col}, ?)", domain))
 
     if query:
         search_query = f"%{query}%"
-        conditions.append(("title LIKE ? OR url LIKE ?", search_query, search_query))
+        conditions.append((f"{title_col} LIKE ? OR {url_col} LIKE ?", search_query, search_query))
 
-    if exclude_domains:
-        for exclude in exclude_domains:
-            conditions.append(("url NOT LIKE ?", f"%{exclude}%"))
+    conditions.extend(_exclusions(cols, exclude_domains))
 
     sql, params = build_search_query(
-        table="urls",
-        columns=["title", "url", "last_visit_time"],
+        table=cols["table"],
+        columns=[cols["title_expr"], url_col, cols["timestamp_col"]],
         conditions=conditions,
-        order_by="last_visit_time",
+        order_by=cols["timestamp_col"],
         order_dir="DESC",
         limit=limit,
     )
 
     cursor.execute(sql, params)
-    return [
-        (title, sanitize_url(url), format_chrome_timestamp(ts))
-        for title, url, ts in cursor.fetchall()
-    ]
+    return [(title, sanitize_url(url), format_ts(ts)) for title, url, ts in cursor.fetchall()]
 
 
 def get_browser_stats(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -76,22 +118,28 @@ def get_browser_stats(conn: sqlite3.Connection) -> dict[str, Any]:
         Dictionary with browsing statistics
     """
     cursor = conn.cursor()
+    cols, format_ts, conditions = _history_source(conn)
+    table, url_col, ts_col = cols["table"], cols["url_col"], cols["timestamp_col"]
+    visited = f" WHERE {conditions[0][0]}" if conditions else ""
+    and_visited = f" AND {conditions[0][0]}" if conditions else ""
 
-    cursor.execute("SELECT COUNT(*) FROM urls")
+    cursor.execute(f"SELECT COUNT(*) FROM {table}{visited}")
     total_entries = cursor.fetchone()[0]
 
-    cursor.execute("SELECT SUM(visit_count) FROM urls")
+    cursor.execute(f"SELECT SUM({cols['visit_count_col']}) FROM {table}{visited}")
     total_visits = cursor.fetchone()[0] or 0
 
-    cursor.execute("SELECT MAX(last_visit_time) FROM urls")
+    cursor.execute(f"SELECT MAX({ts_col}) FROM {table}{visited}")
     last_visit_timestamp = cursor.fetchone()[0]
-    last_visit = format_chrome_timestamp(last_visit_timestamp) if last_visit_timestamp else None
+    last_visit = format_ts(last_visit_timestamp) if last_visit_timestamp else None
 
-    cursor.execute("SELECT MIN(last_visit_time) FROM urls")
+    cursor.execute(f"SELECT MIN({ts_col}) FROM {table}{visited}")
     first_visit_timestamp = cursor.fetchone()[0]
-    first_visit = format_chrome_timestamp(first_visit_timestamp) if first_visit_timestamp else None
+    first_visit = format_ts(first_visit_timestamp) if first_visit_timestamp else None
 
-    cursor.execute("SELECT DISTINCT COUNT(*) FROM urls WHERE url LIKE 'http%'")
+    cursor.execute(
+        f"SELECT DISTINCT COUNT(*) FROM {table} WHERE {url_col} LIKE 'http%'{and_visited}"
+    )
     unique_urls = cursor.fetchone()[0]
 
     return {
@@ -114,8 +162,6 @@ def get_most_visited_pages(conn: sqlite3.Connection, limit: int = 20) -> list[tu
     Returns:
         List of (title, url, visit_count) tuples
     """
-    from chronicle_mcp.database.query import detect_schema, get_schema_columns
-
     schema = detect_schema(conn)
     if schema not in ("chrome", "firefox", "safari"):
         return []
@@ -125,10 +171,11 @@ def get_most_visited_pages(conn: sqlite3.Connection, limit: int = 20) -> list[tu
     title_col = cols["title_col"]
     url_col = cols["url_col"]
     visit_count_col = cols["visit_count_col"]
+    visited = f" AND {cols['timestamp_col']} > 0" if schema == "firefox" else ""
 
     cursor = conn.cursor()
     cursor.execute(
-        f"SELECT {title_col}, {url_col}, {visit_count_col} FROM {table} WHERE {title_col} IS NOT NULL AND {url_col} LIKE 'http%' ORDER BY {visit_count_col} DESC LIMIT ?",
+        f"SELECT {title_col}, {url_col}, {visit_count_col} FROM {table} WHERE {title_col} IS NOT NULL AND {url_col} LIKE 'http%'{visited} ORDER BY {visit_count_col} DESC LIMIT ?",
         (limit,),
     )
     return [(row[0], sanitize_url(row[1]), row[2]) for row in cursor.fetchall()]
@@ -156,30 +203,33 @@ def export_history(
     import json
     from io import StringIO
 
-    from chronicle_mcp.database.query import detect_schema
+    from chronicle_mcp.core.formatters import escape_csv_cell
 
-    schema = detect_schema(conn)
-    timestamp_formatter = {
-        "chrome": format_chrome_timestamp,
-        "firefox": format_firefox_timestamp,
-        "safari": format_safari_timestamp,
-    }.get(schema, format_chrome_timestamp)
-
-    cursor = conn.cursor()
-    params: list[str | int] = []
-    sql = "SELECT title, url, last_visit_time FROM urls"
+    cols, format_ts, conditions = _history_source(conn)
 
     if query:
         search_query = f"%{query}%"
-        sql += " WHERE (title LIKE ? OR url LIKE ?)"
-        params.extend([search_query, search_query])
+        conditions.append(
+            (
+                f"{cols['title_col']} LIKE ? OR {cols['url_col']} LIKE ?",
+                search_query,
+                search_query,
+            )
+        )
 
-    sql += " ORDER BY last_visit_time DESC LIMIT ?"
-    params.append(limit)
+    sql, params = build_search_query(
+        table=cols["table"],
+        columns=[cols["title_expr"], cols["url_col"], cols["timestamp_col"]],
+        conditions=conditions,
+        order_by=cols["timestamp_col"],
+        order_dir="DESC",
+        limit=limit,
+    )
 
+    cursor = conn.cursor()
     cursor.execute(sql, params)
     rows = [
-        {"title": title, "url": sanitize_url(url), "timestamp": timestamp_formatter(ts)}
+        {"title": title, "url": sanitize_url(url), "timestamp": format_ts(ts)}
         for title, url, ts in cursor.fetchall()
     ]
 
@@ -188,7 +238,10 @@ def export_history(
         if rows:
             writer = csv.DictWriter(output, fieldnames=["title", "url", "timestamp"])
             writer.writeheader()
-            writer.writerows(rows)
+            for row in rows:
+                row["title"] = escape_csv_cell(row["title"] or "")
+                row["url"] = escape_csv_cell(row["url"])
+                writer.writerow(row)
         return output.getvalue()
     elif format_type == "json":
         return json.dumps({"exported_entries": len(rows), "entries": rows}, indent=2)
@@ -205,124 +258,148 @@ def get_history_entries(conn: sqlite3.Connection, limit: int = 10000) -> list[di
         limit: Maximum entries to retrieve
 
     Returns:
-        List of dicts with 'title', 'url', 'last_visit_time' keys
+        List of dicts with 'title', 'url', 'last_visit_time' and 'visit_count' keys.
+        Timestamps are microseconds since the source browser's epoch.
     """
-    from chronicle_mcp.database.query import detect_schema
-
     schema = detect_schema(conn)
     cursor = conn.cursor()
 
     if schema == "firefox":
         cursor.execute(
-            "SELECT title, url, last_visit_date FROM moz_places WHERE url IS NOT NULL ORDER BY last_visit_date DESC LIMIT ?",
+            "SELECT title, url, last_visit_date, visit_count FROM moz_places WHERE url IS NOT NULL AND last_visit_date > 0 ORDER BY last_visit_date DESC LIMIT ?",
             (limit,),
         )
-        return [
-            {"title": title or "", "url": url, "last_visit_time": last_visit_date or 0}
-            for title, url, last_visit_date in cursor.fetchall()
-        ]
     elif schema == "safari":
         cursor.execute(
-            "SELECT title, url, visit_time FROM history_items ORDER BY visit_time DESC LIMIT ?",
+            "SELECT title, url, visit_time, visit_count FROM history_items ORDER BY visit_time DESC LIMIT ?",
             (limit,),
         )
-        return [
-            {"title": title or "", "url": url, "last_visit_time": int(visit_time * 1000000)}
-            for title, url, visit_time in cursor.fetchall()
-        ]
     else:
         cursor.execute(
-            "SELECT title, url, last_visit_time FROM urls ORDER BY last_visit_time DESC LIMIT ?",
+            "SELECT title, url, last_visit_time, visit_count FROM urls ORDER BY last_visit_time DESC LIMIT ?",
             (limit,),
         )
-        return [
-            {"title": title, "url": url, "last_visit_time": last_visit_time}
-            for title, url, last_visit_time in cursor.fetchall()
-        ]
+    scale = 1000000 if schema == "safari" else 1
+    return [
+        {
+            "title": title or "",
+            "url": url,
+            "last_visit_time": int((timestamp or 0) * scale),
+            "visit_count": visit_count or 0,
+        }
+        for title, url, timestamp, visit_count in cursor.fetchall()
+    ]
 
 
 def insert_history_entries(
     conn: sqlite3.Connection,
     entries: list[dict[str, Any]],
     merge_strategy: str = "latest",
+    source_schema: str | None = None,
+    target_browser: str = "target",
 ) -> int:
     """
-    Inserts history entries into a browser database.
+    Merges history entries into a Chromium-family database in one transaction.
 
     Args:
         conn: SQLite connection
-        entries: List of dicts with 'title', 'url', 'last_visit_time' keys
-        merge_strategy: 'latest' (replace duplicates with newer) or 'merge' (keep all)
+        entries: List of dicts with 'title', 'url', 'last_visit_time' and
+            optionally 'visit_count' keys
+        merge_strategy: What to do with a URL that is already present:
+            'latest' takes the title and time of a newer entry,
+            'combine' adds the entry's visit count and keeps the newer time
+            (not idempotent: running it again adds the counts again),
+            'dedupe' leaves it alone
+        source_schema: Schema the timestamps come from (None means Chrome)
+        target_browser: Browser name used in error messages
 
     Returns:
-        Number of entries inserted
+        Number of rows inserted or changed. Entries without a URL or timestamp
+        are skipped.
+
+    Raises:
+        UnsupportedOperationError: If the database is not a Chromium-family one
+        DatabaseLockedError: If the database is locked
     """
-    from chronicle_mcp.database.query import detect_schema
+    from chronicle_mcp.core.exceptions import DatabaseLockedError, UnsupportedOperationError
 
     if not entries:
         return 0
 
-    schema = detect_schema(conn)
-    cursor = conn.cursor()
-    inserted = 0
-
-    for entry in entries:
-        title = entry.get("title", "")
-        url = entry.get("url", "")
-        last_visit_time = entry.get("last_visit_time", 0)
-
-        if schema == "firefox":
-            cursor.execute("SELECT visit_count FROM moz_places WHERE url = ?", (url,))
-            row = cursor.fetchone()
-            existing_count = row[0] if row else 0
-            new_count = existing_count + 1 if merge_strategy == "latest" else 1
-            cursor.execute(
-                """
-                INSERT OR REPLACE INTO moz_places (url, title, visit_count, last_visit_date)
-                VALUES (?, ?, ?, ?)
-                """,
-                (url, title, new_count, last_visit_time),
+    changed = 0
+    try:
+        schema = detect_schema(conn)
+        if schema != "chrome":
+            raise UnsupportedOperationError(
+                f"Writing history into a {schema} database is not supported. Nothing was written."
             )
-        elif schema == "safari":
-            safari_timestamp = last_visit_time / 1000000.0
-            cursor.execute("SELECT visit_count FROM history_items WHERE url = ?", (url,))
-            row = cursor.fetchone()
-            existing_count = row[0] if row else 0
-            new_count = existing_count + 1 if merge_strategy == "latest" else 1
+
+        source_epoch = BROWSER_EPOCHS.get(source_schema or schema, BROWSER_EPOCHS[schema])
+        offset = (source_epoch - BROWSER_EPOCHS[schema]) // timedelta(microseconds=1)
+
+        cursor = conn.cursor()
+        if not conn.in_transaction:
+            cursor.execute("BEGIN IMMEDIATE")
+
+        for entry in entries:
+            url = entry.get("url")
+            source_time = entry.get("last_visit_time")
+            if not url or not source_time:
+                continue
+            timestamp = source_time + offset
+            title = entry.get("title") or ""
+            visit_count = entry.get("visit_count") or 0
+
+            # url is not UNIQUE, so INSERT OR REPLACE would add a second row
             cursor.execute(
-                """
-                INSERT OR REPLACE INTO history_items (title, url, visit_time, visit_count)
-                VALUES (?, ?, ?, ?)
-                """,
-                (title, url, safari_timestamp, new_count),
+                "SELECT rowid, title, visit_count, last_visit_time FROM urls WHERE url = ? "
+                "ORDER BY last_visit_time DESC LIMIT 1",
+                (url,),
             )
-        else:
-            if merge_strategy == "latest":
+            row = cursor.fetchone()
+
+            if row is None:
                 cursor.execute(
-                    """
-                    INSERT OR REPLACE INTO urls (title, url, last_visit_time, visit_count)
-                    VALUES (?, ?, ?, COALESCE((SELECT visit_count FROM urls WHERE url = ?), 0) + 1)
-                    """,
-                    (title, url, last_visit_time, url),
+                    "INSERT INTO urls (url, title, visit_count, last_visit_time) "
+                    "VALUES (?, ?, ?, ?)",
+                    (url, title, max(visit_count, 1), timestamp),
                 )
             else:
-                cursor.execute(
-                    """
-                    INSERT INTO urls (title, url, last_visit_time, visit_count)
-                    VALUES (?, ?, ?, 1)
-                    """,
-                    (title, url, last_visit_time),
-                )
-        inserted += 1
+                rowid, old_title, old_count, old_time = row
+                newer = timestamp > (old_time or 0)
+                if merge_strategy == "latest" and newer:
+                    cursor.execute(
+                        "UPDATE urls SET title = ?, last_visit_time = ? WHERE rowid = ?",
+                        (title or old_title, timestamp, rowid),
+                    )
+                elif merge_strategy == "combine" and (newer or visit_count):
+                    cursor.execute(
+                        "UPDATE urls SET visit_count = ?, last_visit_time = ? WHERE rowid = ?",
+                        ((old_count or 0) + visit_count, max(timestamp, old_time or 0), rowid),
+                    )
+                else:
+                    continue
+            changed += 1
 
-    conn.commit()
-    return inserted
+        conn.commit()
+    except sqlite3.OperationalError as e:
+        conn.rollback()
+        if "locked" in str(e).lower() or "busy" in str(e).lower():
+            raise DatabaseLockedError(target_browser) from e
+        raise
+    except BaseException:
+        conn.rollback()
+        raise
+
+    return changed
 
 
 def sync_to_browser(
     target_db_path: str,
     entries: list[dict[str, Any]],
     merge_strategy: str = "latest",
+    source_schema: str | None = None,
+    target_browser: str = "target",
 ) -> int:
     """
     Syncs history entries directly to a browser database file.
@@ -332,41 +409,61 @@ def sync_to_browser(
 
     Args:
         target_db_path: Path to the target browser database
-        entries: List of dicts with 'title', 'url', 'last_visit_time' keys
-        merge_strategy: 'latest' (replace duplicates with newer) or 'merge' (keep all)
+        entries: List of dicts as returned by get_history_entries
+        merge_strategy: 'latest', 'combine' or 'dedupe' (see insert_history_entries)
+        source_schema: Schema the timestamps come from (None means Chrome)
+        target_browser: Browser name used in error messages
 
     Returns:
-        Number of entries inserted
+        Number of rows inserted or changed
 
     Raises:
         ValueError: If target database is not a valid SQLite database with history table
+        UnsupportedOperationError: If the target is not a Chromium-family database
+        DatabaseLockedError: If the database is locked
     """
-    from chronicle_mcp.database.query import insert_history_entries
+    from chronicle_mcp.core.exceptions import DatabaseLockedError
 
     if not entries:
         return 0
 
-    conn = sqlite3.connect(target_db_path)
-    try:
-        cursor = conn.cursor()
-        cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        tables = [row[0] for row in cursor.fetchall()]
+    # sqlite3.connect would silently create a missing file
+    if not os.path.isfile(target_db_path):
+        raise ValueError(f"Target database at {target_db_path} does not exist")
 
-        has_history_table = any(t in tables for t in ["urls", "moz_places", "history_items"])
-        if not has_history_table:
-            raise ValueError(
-                f"Target database at {target_db_path} does not contain a recognized history table. "
-                f"Found tables: {tables}"
+    with _sync_lock:
+        conn = sqlite3.connect(target_db_path, timeout=SYNC_BUSY_TIMEOUT_SECONDS)
+        try:
+            try:
+                cursor = conn.cursor()
+                cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                tables = [row[0] for row in cursor.fetchall()]
+            except sqlite3.OperationalError as e:
+                if "locked" in str(e).lower():
+                    raise DatabaseLockedError(target_browser, target_db_path) from e
+                raise
+
+            has_history_table = any(t in tables for t in ["urls", "moz_places", "history_items"])
+            if not has_history_table:
+                raise ValueError(
+                    f"Target database at {target_db_path} does not contain a recognized history table. "
+                    f"Found tables: {tables}"
+                )
+
+            return insert_history_entries(
+                conn, entries, merge_strategy, source_schema, target_browser
             )
-
-        result = insert_history_entries(conn, entries, merge_strategy)
-        return result
-    finally:
-        conn.close()
+        finally:
+            conn.close()
 
 
 def search_with_regex(
-    conn: sqlite3.Connection, pattern: str, limit: int = 20, timeout_seconds: float = 1.0
+    conn: sqlite3.Connection,
+    pattern: str,
+    limit: int = 20,
+    timeout_seconds: float = 1.0,
+    exclude_domains: list[str] | None = None,
+    sort_by: str = "date",
 ) -> list[tuple[str, str, str]]:
     """
     Searches history using regex patterns.
@@ -376,6 +473,8 @@ def search_with_regex(
         pattern: Python regex pattern
         limit: Maximum results
         timeout_seconds: Maximum time to spend on regex matching
+        exclude_domains: Domains to exclude from results
+        sort_by: 'date', 'visit_count', 'title'
 
     Returns:
         List of (title, url, timestamp) tuples
@@ -387,11 +486,18 @@ def search_with_regex(
     cursor = conn.cursor()
     try:
         compiled = re.compile(pattern, re.IGNORECASE)
-        cursor.execute(
-            "SELECT title, url, last_visit_time FROM urls ORDER BY last_visit_time DESC LIMIT ?",
-            (limit * 3,),
+        cols, format_ts, conditions = _history_source(conn)
+        conditions.extend(_exclusions(cols, exclude_domains))
+        order_column, order_dir = _order_for(cols, sort_by)
+        sql, params = build_search_query(
+            table=cols["table"],
+            columns=[cols["title_expr"], cols["url_col"], cols["timestamp_col"]],
+            conditions=conditions,
+            order_by=order_column,
+            order_dir=order_dir,
         )
-        matches = []
+        cursor.execute(sql, params)
+        matches: list[tuple[str, str, str]] = []
         timeout_flag = threading.Event()
 
         def timeout_handler() -> None:
@@ -401,13 +507,13 @@ def search_with_regex(
         timer.start()
 
         try:
-            for title, url, ts in cursor.fetchall():
+            for title, url, ts in cursor:
+                if len(matches) >= limit:
+                    break
                 if timeout_flag.is_set():
                     raise TimeoutError("Regex matching exceeded time limit")
                 if compiled.search(title or "") or compiled.search(url or ""):
-                    matches.append((title, sanitize_url(url), format_chrome_timestamp(ts)))
-                if len(matches) >= limit:
-                    break
+                    matches.append((title, sanitize_url(url), format_ts(ts)))
         finally:
             timer.cancel()
             timer.join()
@@ -418,38 +524,53 @@ def search_with_regex(
 
 
 def search_with_fuzzy(
-    conn: sqlite3.Connection, query: str, threshold: float = 0.6, limit: int = 20
+    conn: sqlite3.Connection,
+    query: str,
+    threshold: float = 0.6,
+    limit: int = 20,
+    exclude_domains: list[str] | None = None,
 ) -> list[tuple[str, str, str, float]]:
     """
     Searches history with fuzzy matching for typos.
+
+    Only the most recently visited FUZZY_CANDIDATE_LIMIT entries are scored.
 
     Args:
         conn: SQLite connection
         query: Search term to match
         threshold: Minimum similarity score (0-1)
         limit: Maximum results
+        exclude_domains: Domains to exclude from results
 
     Returns:
-        List of (title, url, timestamp, score) tuples
+        List of (title, url, timestamp, score) tuples, best score first
     """
     cursor = conn.cursor()
-    search_query = f"%{query}%"
-    cursor.execute(
-        "SELECT title, url, last_visit_time FROM urls WHERE title LIKE ? OR url LIKE ? ORDER BY last_visit_time DESC LIMIT ?",
-        (search_query, search_query, limit * 3),
+    cols, format_ts, conditions = _history_source(conn)
+    conditions.extend(_exclusions(cols, exclude_domains))
+    sql, params = build_search_query(
+        table=cols["table"],
+        columns=[cols["title_expr"], cols["url_col"], cols["timestamp_col"]],
+        conditions=conditions,
+        order_by=cols["timestamp_col"],
+        order_dir="DESC",
+        limit=FUZZY_CANDIDATE_LIMIT,
     )
+    cursor.execute(sql, params)
+
+    def score_of(text: str) -> float:
+        # The length ratio bounds the similarity, so hopeless strings are not compared
+        if not text or 2 * min(len(query), len(text)) < threshold * (len(query) + len(text)):
+            return 0.0
+        return fuzzy_match_score(query, text)
 
     matches = []
     for title, url, ts in cursor.fetchall():
-        score = fuzzy_match_score(query, title or "")
-        if score >= threshold:
-            matches.append((title, sanitize_url(url), format_chrome_timestamp(ts), round(score, 3)))
-        elif url:
-            score = fuzzy_match_score(query, url)
-            if score >= threshold:
-                matches.append(
-                    (title, sanitize_url(url), format_chrome_timestamp(ts), round(score, 3))
-                )
+        score = score_of(title or "")
+        if score < threshold and url:
+            score = score_of(url)
+        if score >= threshold and url:
+            matches.append((title, sanitize_url(url), format_ts(ts), round(score, 3)))
 
     matches.sort(key=lambda x: x[3], reverse=True)
     return matches[:limit]
@@ -482,30 +603,25 @@ def search_history_advanced(
         List of (title, url, timestamp) tuples
     """
     if use_regex:
-        return search_with_regex(conn, query, limit)
+        return search_with_regex(
+            conn, query, limit, exclude_domains=exclude_domains, sort_by=sort_by
+        )
 
     if use_fuzzy:
-        results = search_with_fuzzy(conn, query, fuzzy_threshold, limit)
+        results = search_with_fuzzy(conn, query, fuzzy_threshold, limit, exclude_domains)
         return [(title, url, ts) for title, url, ts, _ in results]
 
     cursor = conn.cursor()
-    conditions: list[tuple[str, ...]] = [
-        ("(title LIKE ? OR url LIKE ?)", f"%{query}%", f"%{query}%")
-    ]
-
-    if exclude_domains:
-        for domain in exclude_domains:
-            conditions.append(("url NOT LIKE ?", f"%{domain}%"))
-
-    order_column, order_dir = {
-        "date": ("last_visit_time", "DESC"),
-        "visit_count": ("visit_count", "DESC"),
-        "title": ("title", "ASC"),
-    }.get(sort_by, ("last_visit_time", "DESC"))
+    cols, format_ts, conditions = _history_source(conn)
+    conditions.append(
+        (f"{cols['title_col']} LIKE ? OR {cols['url_col']} LIKE ?", f"%{query}%", f"%{query}%")
+    )
+    conditions.extend(_exclusions(cols, exclude_domains))
+    order_column, order_dir = _order_for(cols, sort_by)
 
     sql, params = build_search_query(
-        table="urls",
-        columns=["title", "url", "last_visit_time"],
+        table=cols["table"],
+        columns=[cols["title_expr"], cols["url_col"], cols["timestamp_col"]],
         conditions=conditions,
         order_by=order_column,
         order_dir=order_dir,
@@ -513,10 +629,7 @@ def search_history_advanced(
     )
 
     cursor.execute(sql, params)
-    return [
-        (title, sanitize_url(url), format_chrome_timestamp(ts))
-        for title, url, ts in cursor.fetchall()
-    ]
+    return [(title, sanitize_url(url), format_ts(ts)) for title, url, ts in cursor.fetchall()]
 
 
 def query_history_universal(
@@ -537,10 +650,8 @@ def query_history_universal(
     Returns:
         List of (title, url, timestamp) tuples
     """
-    from chronicle_mcp.database.query import detect_schema as detect
-
     if schema is None:
-        schema = detect(conn)
+        schema = detect_schema(conn)
 
     cursor = conn.cursor()
     search_query = f"%{query}%"

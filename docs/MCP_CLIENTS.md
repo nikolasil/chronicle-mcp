@@ -68,29 +68,30 @@ For VS Code extensions that support MCP:
 }
 ```
 
-## SSE Mode (Remote Access)
+## SSE Mode
 
-By default, ChronicleMCP uses stdio mode which only works locally. For remote access or accessing from different machines:
+By default, ChronicleMCP uses stdio, where the client starts the server itself. For clients that
+connect to a URL, start the SSE server yourself:
 
 ```bash
 chronicle-mcp mcp --sse --host 127.0.0.1 --port 8080
 ```
 
-### SSE Configuration for Claude Desktop
+Then point the client at it. The exact keys depend on the client; a URL-based entry looks like this:
 
 ```json
 {
   "mcpServers": {
     "chronicle": {
-      "command": "chronicle-mcp",
-      "args": ["mcp", "--sse", "--host", "127.0.0.1", "--port", "8080"],
-      "env": {}
+      "url": "http://127.0.0.1:8080/sse"
     }
   }
 }
 ```
 
-**Security Warning:** SSE mode exposes your browser history over the network. Use firewall rules or VPN to restrict access.
+**Security Warning:** There is no authentication. Keep the server on `127.0.0.1`. The server rejects
+unknown host names and cross-origin browser requests (see `allowed_hosts` and `allowed_origins` in the
+[API reference](API.md)).
 
 ## Available MCP Tools
 
@@ -112,8 +113,8 @@ Once connected, ChronicleMCP provides these tools:
 - `search_history_advanced` - Advanced search with regex/fuzzy
 
 ### History Management
-- `delete_history` - Delete matching entries
-- `sync_history` - Sync between browsers
+- `delete_history` - Preview matching entries (deletion is not supported)
+- `sync_history` - Copy history into a Chromium-family browser (experimental)
 - `export_history` - Export to CSV/JSON
 
 ### Bookmarks & Downloads
@@ -123,18 +124,18 @@ Once connected, ChronicleMCP provides these tools:
 ### Analytics
 - `compare_time_periods` - Compare browsing between periods
 - `analyze_productivity` - Productivity analysis
-- `suggest_categories` - Suggest URL categories
+- `suggest_categories` - List uncategorized pages
 - `export_visualization` - Chart.js compatible data
 - `generate_insights_report` - Comprehensive insights
 
 ### Real-time Subscriptions
-- `subscribe_to_history` - Subscribe to changes
+- `subscribe_to_history` - Register a subscription (no events are delivered)
 - `unsubscribe_from_history` - Unsubscribe
 - `get_subscription_status` - Get subscription status
 
 ### Deduplication
 - `find_duplicate_history` - Find duplicate entries
-- `delete_duplicate_history` - Remove duplicates
+- `delete_duplicate_history` - Preview duplicate removal (deletion is not supported)
 
 ## Troubleshooting
 
@@ -152,10 +153,8 @@ pipx install chronicle-mcp
 
 ### "Connection refused" in SSE mode
 
-Check that the server is running:
-```bash
-chronicle-mcp status --port 8080
-```
+Check that `chronicle-mcp mcp --sse` is still running in its terminal. (`status` and `logs` only cover
+the `http` server.)
 
 ### No browsers detected
 
@@ -177,11 +176,11 @@ Some systems require explicit permissions to access browser databases. Ensure yo
 If you encounter issues:
 1. Check [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues
 2. Run `chronicle-mcp list-browsers` to verify detection
-3. Check the server logs with `chronicle-mcp logs --port 8080 --lines 50`
+3. Check the output of the server process
 
 ## See Also
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) - Technical architecture
 - [API.md](API.md) - HTTP API reference
 - [CLI.md](CLI.md) - CLI commands
-- [SECURITY.md](SECURITY.md) - Security policy
+- [SECURITY.md](../SECURITY.md) - Security policy

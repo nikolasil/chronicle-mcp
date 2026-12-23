@@ -68,7 +68,7 @@ pip install -e .
 chronicle-mcp list-browsers
 ```
 
-2. Check if your browser is in the [supported list](browser_support.md)
+2. Check if your browser is in the [supported list](BROWSER_SUPPORT.md)
 
 3. Ensure you've visited some websites with the browser to create history
 
@@ -95,7 +95,7 @@ chronicle-mcp list-browsers
 
 **Problem:** Only one Firefox profile is detected when you have multiple
 
-**Solution:** ChronicleMCP currently uses the first profile found. To select a specific profile, consider using a symlink to make your preferred profile the default.
+**Solution:** ChronicleMCP uses the `*.default*` profile whose history was modified most recently. Use that profile once to select it.
 
 ---
 
@@ -188,12 +188,14 @@ chronicle-mcp list-browsers
 ```bash
 # Use lower limits for faster responses
 curl -X POST http://localhost:8080/api/search \
+  -H "Content-Type: application/json" \
   -d '{"query": "test", "limit": 5}'
 ```
 
 2. **Use recent history only:**
 ```bash
 curl -X POST http://localhost:8080/api/recent \
+  -H "Content-Type: application/json" \
   -d '{"hours": 24, "limit": 10}'
 ```
 
@@ -311,26 +313,23 @@ chronicle-mcp mcp --sse --host 127.0.0.1 --port 8080
 
 ## HTTP Server Issues
 
-### CORS Errors
+### "Host not allowed" (421) or "Origin not allowed" (403)
 
-**Problem:** `Access-Control-Allow-Origin` errors in browser
-
-**Solution:** Configure CORS in `chronicle-mcp.toml`:
+The server only accepts `localhost`, IP addresses and listed host names, and rejects cross-origin
+browser requests. List Docker or Kubernetes service names and web origins in `chronicle.toml` (or
+`CHRONICLE_ALLOWED_HOSTS` and `CHRONICLE_ALLOWED_ORIGINS`):
 
 ```toml
-[server]
-host = "127.0.0.1"
-port = 8080
-
 [security]
+allowed_hosts = ["chronicle-mcp"]
 allowed_origins = ["http://localhost:3000"]
 ```
 
 ### JSON Decode Errors
 
-**Problem:** `422 Unprocessable Entity` when sending JSON
+**Problem:** `415` or `422` when sending JSON
 
-**Solution:** Ensure proper Content-Type header:
+**Solution:** Send valid JSON (422) with the `application/json` content type (415):
 
 ```bash
 curl -X POST http://localhost:8080/api/search \

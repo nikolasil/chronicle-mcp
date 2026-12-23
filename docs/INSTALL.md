@@ -8,10 +8,8 @@ This guide covers all installation methods for ChronicleMCP.
 2. [pipx](#pipx)
 3. [Docker](#docker)
 4. [From Source](#from-source)
-5. [Homebrew (macOS)](#homebrew-macos)
-6. [Scoop (Windows)](#scoop-windows)
-7. [Verifying Installation](#verifying-installation)
-8. [Troubleshooting](#troubleshooting)
+5. [Verifying Installation](#verifying-installation)
+6. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -51,8 +49,8 @@ Best for isolated, command-line focused installations.
 ### Install pipx
 
 ```bash
-# macOS with Homebrew
-brew install pipx
+# macOS
+pip install --user pipx
 
 # Linux
 pip install --user pipx
@@ -97,20 +95,22 @@ Best for server deployments or containerized environments.
 docker pull ghcr.io/nikolasil/chronicle-mcp:latest
 
 # Specific version
-docker pull ghcr.io/nikolasil/chronicle-mcp:v1.1.0
+docker pull ghcr.io/nikolasil/chronicle-mcp:1.6.0
 ```
 
 ### Run Container
 
+There is no authentication, so publish the port on localhost only.
+
 ```bash
 # Basic run (foreground)
-docker run -p 8080:8080 ghcr.io/nikolasil/chronicle-mcp:latest
+docker run -p 127.0.0.1:8080:8080 ghcr.io/nikolasil/chronicle-mcp:latest
 
 # Run in background
-docker run -d -p 8080:8080 --name chronicle-mcp ghcr.io/nikolasil/chronicle-mcp:latest
+docker run -d -p 127.0.0.1:8080:8080 --name chronicle-mcp ghcr.io/nikolasil/chronicle-mcp:latest
 
-# With custom port
-docker run -d -p 9000:8080 --name chronicle-mcp ghcr.io/nikolasil/chronicle-mcp:latest http --port 8080
+# With another host port
+docker run -d -p 127.0.0.1:9000:8080 --name chronicle-mcp ghcr.io/nikolasil/chronicle-mcp:latest
 ```
 
 ### Docker Compose
@@ -118,39 +118,45 @@ docker run -d -p 9000:8080 --name chronicle-mcp ghcr.io/nikolasil/chronicle-mcp:
 Create `docker-compose.yml`:
 
 ```yaml
-version: '3.8'
-
 services:
   chronicle-mcp:
     image: ghcr.io/nikolasil/chronicle-mcp:latest
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+    environment:
+      # Needed only if other containers call it by service name
+      - CHRONICLE_ALLOWED_HOSTS=chronicle-mcp
     restart: unless-stopped
 ```
 
 Start the service:
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 ### Build Local Image
 
 ```bash
 docker build -t chronicle-mcp:local .
-docker run -p 8080:8080 chronicle-mcp:local
+docker run -p 127.0.0.1:8080:8080 chronicle-mcp:local
 ```
 
 ### Volume Mounts
 
-If you need to access browser history from the host:
+Without a mount the container sees no browser history. It looks in the Linux locations under
+`/home/chronicle`:
 
 ```bash
-# macOS
-docker run -p 8080:8080 \
-  -v "/Users/$USER/Library/Application Support/Google/Chrome/Default/History:/chrome/History:ro" \
+# Publish on localhost only: there is no authentication
+docker run -p 127.0.0.1:8080:8080 \
+  -v "$HOME/.config/google-chrome/Default/History:/home/chronicle/.config/google-chrome/Default/History:ro" \
   ghcr.io/nikolasil/chronicle-mcp:latest
 ```
+
+The container looks for history in the Linux locations under `/home/chronicle`, so mount the file there
+(on macOS, use `"$HOME/Library/Application Support/Google/Chrome/Default/History"` as the source).
+It runs as user 1000; if the file belongs to another user ID, add `--user "$(id -u)" -e HOME=/home/chronicle`.
 
 ---
 
@@ -204,94 +210,6 @@ chronicle-mcp --help
 
 ---
 
-## Homebrew (macOS)
-
-### Prerequisites
-
-- Homebrew installed
-
-### Install
-
-```bash
-# Add the tap
-brew tap nikolasil/chronicle-mcp
-
-# Install
-brew install chronicle-mcp
-```
-
-### Upgrade
-
-```bash
-brew update
-brew upgrade chronicle-mcp
-```
-
-### Uninstall
-
-```bash
-brew uninstall chronicle-mcp
-brew untap nikolasil/chronicle-mcp
-```
-
----
-
-## Scoop (Windows)
-
-### Prerequisites
-
-- Scoop installed
-
-### Install
-
-```bash
-# Add the bucket
-scoop bucket add nikolasil https://github.com/nikolasil/scoop-bucket
-
-# Install
-scoop install chronicle-mcp
-```
-
-### Upgrade
-
-```bash
-scoop update chronicle-mcp
-```
-
-### Uninstall
-
-```bash
-scoop uninstall chronicle-mcp
-```
-
----
-
-## Winget (Windows)
-
-### Prerequisites
-
-- Windows Package Manager (winget) installed
-
-### Install
-
-```bash
-winget install nikolasil.chronicle-mcp
-```
-
-### Upgrade
-
-```bash
-winget upgrade nikolasil.chronicle-mcp
-```
-
-### Uninstall
-
-```bash
-winget uninstall nikolasil.chronicle-mcp
-```
-
----
-
 ## Verifying Installation
 
 ### Check Version
@@ -302,7 +220,7 @@ chronicle-mcp version
 
 Expected output:
 ```
-ChronicleMCP version: 1.4.0
+ChronicleMCP version: 1.6.0
 ```
 
 ### Check Available Browsers

@@ -9,15 +9,17 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from chronicle_mcp.database.timestamps import (
+    BROWSER_EPOCHS,
     format_chrome_timestamp,
     format_firefox_timestamp,
     format_safari_timestamp,
+    parse_date_bounds,
 )
 from chronicle_mcp.database.utils import sanitize_url
 
 
 def query_history(
-    conn: sqlite3.Connection, query: str, limit: int = 10
+    conn: sqlite3.Connection, query: str, limit: int = 10, literal: bool = False
 ) -> list[tuple[str, str, str]]:
     """
     Searches history for matching titles or URLs.
@@ -26,6 +28,7 @@ def query_history(
         conn: SQLite connection
         query: Search term (supports LIKE wildcards)
         limit: Maximum results
+        literal: Match '%', '_' and backslash literally instead of as wildcards
 
     Returns:
         List of (title, url, timestamp) tuples
@@ -38,9 +41,13 @@ def query_history(
     timestamp_col = cols["timestamp_col"]
 
     cursor = conn.cursor()
+    escape = ""
+    if literal:
+        query = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        escape = " ESCAPE '\\'"
     search_query = f"%{query}%"
     cursor.execute(
-        f"SELECT {title_col}, {url_col}, {timestamp_col} FROM {table} WHERE {title_col} LIKE ? OR {url_col} LIKE ? ORDER BY {timestamp_col} DESC LIMIT ?",
+        f"SELECT {title_col}, {url_col}, {timestamp_col} FROM {table} WHERE {title_col} LIKE ?{escape} OR {url_col} LIKE ?{escape} ORDER BY {timestamp_col} DESC LIMIT ?",
         (search_query, search_query, limit),
     )
     results = cursor.fetchall()
@@ -209,14 +216,15 @@ def search_by_date(
         conn: SQLite connection
         query: Search term
         start_date: Start date in ISO format (YYYY-MM-DD)
-        end_date: End date in ISO format (YYYY-MM-DD)
+        end_date: End date in ISO format (YYYY-MM-DD), covering the whole day
         limit: Maximum results
 
     Returns:
         List of (title, url, timestamp) tuples
-    """
-    from datetime import datetime, timezone
 
+    Raises:
+        ValueError: If either date is not a valid ISO date
+    """
     schema = detect_schema(conn)
     cols = get_schema_columns(schema)
     table = cols["table"]
@@ -224,26 +232,10 @@ def search_by_date(
     url_col = cols["url_col"]
     timestamp_col = cols["timestamp_col"]
 
-    if schema == "chrome":
-        epoch = datetime(1601, 1, 1, tzinfo=timezone.utc)
-    elif schema == "firefox":
-        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    else:
-        epoch = datetime(2001, 1, 1, tzinfo=timezone.utc)
-
-    try:
-        start_dt = datetime.fromisoformat(start_date)
-        end_dt = datetime.fromisoformat(end_date)
-
-        if start_dt.tzinfo is None:
-            start_dt = start_dt.replace(tzinfo=timezone.utc)
-        if end_dt.tzinfo is None:
-            end_dt = end_dt.replace(tzinfo=timezone.utc)
-
-        start_microseconds = int((start_dt - epoch).total_seconds() * 1_000_000)
-        end_microseconds = int((end_dt - epoch).total_seconds() * 1_000_000)
-    except ValueError:
-        return []
+    epoch = BROWSER_EPOCHS.get(schema, BROWSER_EPOCHS["safari"])
+    start_dt, end_dt = parse_date_bounds(start_date, end_date)
+    start_microseconds = (start_dt - epoch) // timedelta(microseconds=1)
+    end_microseconds = (end_dt - epoch) // timedelta(microseconds=1)
 
     search_query = f"%{query}%"
     cursor = conn.cursor()
@@ -295,10 +287,9 @@ def format_results(
         ]
         return json.dumps({"results": items, "count": len(items)})
 
-    results = [
-        f"- **{title}**\n  URL: {sanitize_url(url)}\n  Timestamp: {ts}" for title, url, ts in rows
-    ]
-    return "\n\n".join(results)
+    from chronicle_mcp.core.formatters import format_search_results
+
+    return format_search_results([(title, sanitize_url(url), ts) for title, url, ts in rows], query)
 
 
 def delete_history(conn: sqlite3.Connection, query: str, limit: int = 100) -> int:

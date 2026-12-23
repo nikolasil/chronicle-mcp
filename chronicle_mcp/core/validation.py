@@ -5,8 +5,16 @@ Validation functions raise ValidationError on failure.
 """
 
 import re
+import sys
+from collections.abc import Iterator
+from typing import Any
 
 from chronicle_mcp.core.exceptions import InvalidDateRangeError, ValidationError
+
+if sys.version_info >= (3, 11):
+    from re import _parser as sre_parse
+else:
+    import sre_parse
 
 VALID_BROWSERS = ["chrome", "edge", "firefox", "brave", "safari", "vivaldi", "opera"]
 
@@ -191,19 +199,40 @@ def validate_date_range(start_date: str, end_date: str) -> tuple[str, str]:
 
     # Basic ISO format validation
     try:
-        from datetime import datetime
+        from chronicle_mcp.database.timestamps import parse_date_bounds
 
-        start_dt = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
-        end_dt = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+        start_dt, end_dt = parse_date_bounds(start_date, end_date)
 
         if start_dt > end_dt:
             raise InvalidDateRangeError(
                 start_date, end_date, "Start date must be before or equal to end date"
             )
-    except ValueError as e:
-        raise InvalidDateRangeError(start_date, end_date, f"Invalid date format: {e}")
+    except (ValueError, OverflowError) as e:
+        raise InvalidDateRangeError(start_date, end_date, f"Invalid date format: {e}") from e
 
     return start_date.strip(), end_date.strip()
+
+
+def validate_bool(value: object, field: str) -> bool:
+    """Validate a flag that must be a real boolean.
+
+    Safety flags such as ``confirm`` and ``dry_run`` must not be decided by
+    truthiness: the string "false" is truthy and null is falsy.
+
+    Args:
+        value: Value to validate
+        field: Field name used in the error
+
+    Returns:
+        The boolean value
+
+    Raises:
+        ValidationError: If value is not a bool
+    """
+    if not isinstance(value, bool):
+        raise ValidationError(f"{field} must be true or false", field=field)
+
+    return value
 
 
 def validate_sort_by(sort_by: str) -> str:
@@ -270,6 +299,44 @@ def validate_search_options(use_regex: bool, use_fuzzy: bool) -> None:
         )
 
 
+_REPEATS = (sre_parse.MAX_REPEAT, sre_parse.MIN_REPEAT)
+# Possessive repeats and atomic groups never backtrack (both new in Python 3.11)
+_ATOMIC = tuple(
+    getattr(sre_parse, name)
+    for name in ("ATOMIC_GROUP", "POSSESSIVE_REPEAT")
+    if hasattr(sre_parse, name)
+)
+
+
+def _subpatterns(value: Any) -> Iterator[Any]:
+    """Yield the parsed subpatterns nested directly inside an opcode argument."""
+    if isinstance(value, sre_parse.SubPattern):
+        yield value
+    elif isinstance(value, tuple | list):
+        for item in value:
+            yield from _subpatterns(item)
+
+
+def _is_unbounded_repeat(op: Any, value: Any) -> bool:
+    return op in _REPEATS and value[1] == sre_parse.MAXREPEAT
+
+
+def _has_unbounded_repeat(parsed: Any) -> bool:
+    return any(
+        _is_unbounded_repeat(op, value)
+        or (op not in _ATOMIC and any(map(_has_unbounded_repeat, _subpatterns(value))))
+        for op, value in parsed
+    )
+
+
+def _has_nested_repeat(parsed: Any) -> bool:
+    return any(
+        (_is_unbounded_repeat(op, value) and _has_unbounded_repeat(value[2]))
+        or any(map(_has_nested_repeat, _subpatterns(value)))
+        for op, value in parsed
+    )
+
+
 def validate_regex_pattern(pattern: str) -> None:
     """Validate regex pattern for safety (ReDoS prevention).
 
@@ -282,30 +349,19 @@ def validate_regex_pattern(pattern: str) -> None:
     if not pattern or not isinstance(pattern, str):
         raise ValidationError("Regex pattern cannot be empty", field="use_regex")
 
-    nested_repetition_patterns = [
-        r"(.+)+",
-        r"(.*)+",
-        r"(.+)+",
-        r"(a+)+",
-        r"(a*)+",
-        r"(a{1,})+",
-        r"({[^}]+})+",
-    ]
-
-    for dangerous in nested_repetition_patterns:
-        if dangerous in pattern:
-            raise ValidationError(
-                "Regex pattern may cause excessive backtracking (nested quantifiers)",
-                field="use_regex",
-            )
+    if len(pattern) > 500:
+        raise ValidationError("Regex pattern is too long (max 500 characters)", field="use_regex")
 
     try:
         re.compile(pattern)
     except re.error as e:
         raise ValidationError(f"Invalid regex pattern: {e}", field="use_regex")
 
-    if len(pattern) > 500:
-        raise ValidationError("Regex pattern is too long (max 500 characters)", field="use_regex")
+    if _has_nested_repeat(sre_parse.parse(pattern)):
+        raise ValidationError(
+            "Regex pattern may cause excessive backtracking (nested quantifiers)",
+            field="use_regex",
+        )
 
 
 def validate_merge_strategy(strategy: str) -> str:

@@ -62,7 +62,7 @@ chronicle-mcp/
 │   │   ├── bookmarks_service.py # Bookmarks and downloads
 │   │   ├── dedup_service.py     # Deduplication operations
 │   │   ├── domain_service.py    # Domain operations
-│   │   ├── history_service.py   # History operations (delete, sync, export)
+│   │   ├── history_service.py   # History operations (delete preview, sync, export)
 │   │   ├── subscription_service.py # Real-time subscriptions
 │   │   ├── validation.py    # Input validation functions
 │   │   ├── formatters.py    # Response formatting
@@ -170,21 +170,20 @@ Handles bookmarks and downloads:
 ##### DedupService (`chronicle_mcp/core/dedup_service.py`)
 Handles history deduplication:
 - `find_duplicate_entries()` - Find duplicate URLs
-- `delete_duplicates()` - Remove duplicates with strategy
+- `delete_duplicates()` - Preview removal only; deletion is not supported
 
 ##### DomainService (`chronicle_mcp/core/domain_service.py`)
 Handles domain-related operations:
-- `categorize_url()` - URL category detection
-- `categorize_batch()` - Batch categorization
+- `search_by_domain()` - Search within a host and its subdomains
 
 ##### HistoryService (`chronicle_mcp/core/history_service.py`)
 Handles history management:
-- `delete_history()` - Delete matching entries
+- `delete_history()` - Preview matching entries; deletion is not supported
 - `sync_history()` - Sync between browsers
 - `export_history()` - Export to CSV/JSON
 
 ##### SubscriptionService (`chronicle_mcp/core/subscription_service.py`)
-Handles real-time subscriptions:
+Records subscriptions; the servers publish no events:
 - `subscribe_to_history()` - Subscribe to changes
 - `unsubscribe_from_history()` - Unsubscribe
 - `get_subscription_status()` - Subscription info
@@ -257,7 +256,8 @@ ServiceError (base)
 ├── PermissionDeniedError
 ├── DatabaseError
 ├── UnsupportedFormatError
-└── InvalidDateRangeError
+├── InvalidDateRangeError
+└── UnsupportedOperationError
 ```
 
 ### 3. Infrastructure Layer
@@ -271,8 +271,9 @@ Low-level operations, protocol-agnostic.
 - Handles cleanup
 - Provides context manager for safe access
 
-#### Database Operations (`chronicle_mcp/database.py`)
+#### Database Operations (`chronicle_mcp/database/`)
 
+- Lives in the `chronicle_mcp/database/` package
 - SQLite query execution
 - URL sanitization
 - Timestamp formatting
@@ -352,7 +353,7 @@ get_history_connection(browser)
          ▼
 ┌─────────────────────────────────┐
 │  3. Copy to temp file           │
-│     (shutil.copy2)              │
+│     (shutil.copyfile)              │
 │     Temp: ~/AppData/Local/tmp   │
 └─────────────────────────────────┘
          │
@@ -398,8 +399,8 @@ get_history_connection(browser)
   │ MCP Handler                          │
   │ 1. Parse tool arguments              │
   │ 2. Call HistoryService.method()      │
-  │ 3. Handle ServiceError → string error │
-  │ 4. Return result["message"]          │
+  │ 3. Handle ServiceError → error JSON  │
+  │ 4. Return the JSON envelope          │
   └─────────────────────────────────────┘
 ```
 
@@ -425,10 +426,7 @@ get_history_connection(browser)
          │
          └──▶ Return subscription_id
 
-  Later: Browser history changes
-         │
-         ▼
-  notify_new_history() called
+  Only when library code publishes an event (the servers never do)
          │
          ▼
   SubscriptionManager.publish_event()
@@ -465,9 +463,9 @@ def search_history(query, limit, browser, format_type):
             query=query, limit=limit,
             browser=browser, format_type=format_type
         )
-        return result["message"]
+        return result  # wrapped in a JSON envelope by the mcp_tool decorator
     except ServiceError as e:
-        return f"Error: {e.message}"
+        return handle_service_error(e)
 ```
 
 ## Key Benefits of New Architecture
@@ -498,7 +496,7 @@ def search_history(query, limit, browser, format_type):
 ### 5. Error Handling Consistency
 - Service layer raises exceptions
 - Each protocol catches and converts appropriately
-- MCP: String error messages
+- MCP: JSON envelope with an error code
 - HTTP: Status codes + JSON
 
 ## Security

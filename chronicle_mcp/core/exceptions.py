@@ -94,6 +94,13 @@ class InvalidDateRangeError(ServiceError):
         super().__init__(message=f"Invalid date range: {reason}", code="INVALID_DATE_RANGE")
 
 
+class UnsupportedOperationError(ServiceError):
+    """Raised when an operation is deliberately not available."""
+
+    def __init__(self, message: str):
+        super().__init__(message, code="UNSUPPORTED_OPERATION")
+
+
 class UnexpectedError(ServiceError):
     """Raised for unexpected internal errors."""
 

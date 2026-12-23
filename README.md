@@ -55,16 +55,16 @@ chronicle-mcp list-browsers
 | Feature | Description |
 |---------|-------------|
 | 🔒 **Privacy-First** | All data stays on your machine. No cloud sync, no data collection. |
-| 🌐 **Multi-Browser** | Chrome, Firefox, Edge, Brave, Safari, Vivaldi, Opera support |
+| 🌐 **Multi-Browser** | Chrome, Firefox, Edge, Brave, Vivaldi, Opera (Safari is not reliable) |
 | 🔍 **Multiple Search Tools** | Search by query, date range, domain, or recent history |
 | 📊 **Output Formats** | Markdown (default) or JSON |
 | ⚡ **Fast Performance** | Built with Python and SQLite |
-| 🔐 **Secure** | URL sanitization removes sensitive query parameters |
+| 🔐 **Secure** | Sensitive URL parameters are removed; Host and Origin checks on the HTTP servers |
 | 🐳 **Docker Support** | Run as a container |
 | 🔧 **CLI Interface** | Full command-line control |
 | 🌐 **HTTP API** | RESTful API for integrations |
-| 🔖 **Bookmarks** | Read bookmarks from all supported browsers |
-| ⬇️ **Downloads** | Track download history from all supported browsers |
+| 🔖 **Bookmarks** | Read browser bookmarks |
+| ⬇️ **Downloads** | Read download history |
 
 ---
 
@@ -85,12 +85,15 @@ pipx install chronicle-mcp
 ### Docker
 
 ```bash
-# Pull the latest image
-docker pull ghcr.io/nikolasil/chronicle-mcp:latest
-
-# Run the server
-docker run -p 8080:8080 ghcr.io/nikolasil/chronicle-mcp
+# Publish on localhost only: there is no authentication
+docker run -p 127.0.0.1:8080:8080 \
+  -v "$HOME/.config/google-chrome/Default/History:/home/chronicle/.config/google-chrome/Default/History:ro" \
+  ghcr.io/nikolasil/chronicle-mcp:latest
 ```
+
+The container looks for history in the Linux locations under `/home/chronicle`, so mount the file there
+(on macOS, use `"$HOME/Library/Application Support/Google/Chrome/Default/History"` as the source).
+It runs as user 1000; if the file belongs to another user ID, add `--user "$(id -u)" -e HOME=/home/chronicle`.
 
 ### From Source
 
@@ -98,13 +101,6 @@ docker run -p 8080:8080 ghcr.io/nikolasil/chronicle-mcp
 git clone https://github.com/nikolasil/chronicle-mcp.git
 cd chronicle-mcp
 pip install -e .
-```
-
-### Homebrew (macOS)
-
-```bash
-brew tap nikolasil/chronicle-mcp
-brew install chronicle-mcp
 ```
 
 ---
@@ -121,7 +117,7 @@ Run the MCP server for AI agents.
 # Stdio mode (default for AI assistants)
 chronicle-mcp mcp
 
-# SSE mode for HTTP clients
+# SSE mode: serves MCP at http://127.0.0.1:8080/sse (for the REST API use `http`)
 chronicle-mcp mcp --sse --port 8080
 ```
 
@@ -208,6 +204,8 @@ chronicle-mcp completion fish > ~/.config/fish/completions/chronicle-mcp.fish
 ---
 
 ### MCP Tools
+
+Every tool returns a JSON string with `success`, `data`, `meta` and `error` fields.
 
 #### `search_history`
 
@@ -325,28 +323,27 @@ list_available_browsers()
 
 #### `delete_history`
 
-Delete history entries matching a query.
+Preview how many history entries match a query. **Deletion is not supported**: nothing is ever
+deleted, and `confirm=True` returns an `UNSUPPORTED_OPERATION` error. To delete history, use the
+browser's own "clear browsing data".
 
 ```python
 def delete_history(
     query: str,
-    limit: int = 100,
+    limit: int = 100,      # 1-500
     browser: str = "chrome",
-    confirm: bool = False
+    confirm: bool = False  # True always fails
 ) -> str
 ```
 
 **Example:**
 ```python
-# Preview what would be deleted (default)
 delete_history("spam.com", browser="chrome")
-# Actually delete
-delete_history("spam.com", browser="chrome", confirm=True)
 ```
 
 #### `search_by_domain`
 
-Search history within specific domain(s).
+Search history within a domain. It matches the host and its subdomains, not text elsewhere in the URL.
 
 ```python
 def search_by_domain(
@@ -446,24 +443,29 @@ search_history_advanced(r"github\.com/.*/issues/\d+", use_regex=True)
 
 #### `sync_history`
 
-Sync history between browsers.
+Copy history from one browser into another (**experimental**).
 
 ```python
 def sync_history(
     source_browser: str,
     target_browser: str,
-    merge_strategy: str = "latest",
+    merge_strategy: str = "latest",  # latest, combine, dedupe
     dry_run: bool = True
 ) -> str
 ```
 
+A real sync (`dry_run=False`) writes to the target browser's history database, so close that browser
+first and keep a backup. Only Chromium-family targets (Chrome, Edge, Brave, Vivaldi, Opera) are
+supported; Firefox can be a source. Page entries are written, but not individual visit records, so the
+browser may not show synced pages everywhere.
+
 **Example:**
 ```python
-# Preview sync
-sync_history("chrome", "firefox", dry_run=True)
+# Preview
+sync_history("firefox", "chrome", dry_run=True)
 
-# Actually sync
-sync_history("chrome", "firefox", dry_run=False)
+# Write
+sync_history("firefox", "chrome", dry_run=False)
 ```
 
 #### `list_available_bookmarks`
@@ -542,6 +544,9 @@ get_downloads(query="pdf", browser="firefox")
 
 ### HTTP API
 
+There is **no authentication**: anyone who can reach the port can read your history. Keep the default
+`127.0.0.1` binding. Request bodies must be sent with `Content-Type: application/json`.
+
 #### Endpoints
 
 | Method | Endpoint | Description |
@@ -556,27 +561,27 @@ get_downloads(query="pdf", browser="firefox")
 | POST | `/api/count` | Count domain visits |
 | POST | `/api/top-domains` | Top domains |
 | POST | `/api/search-date` | Search by date |
-| POST | `/api/delete` | Delete history entries |
+| POST | `/api/delete` | Preview matching entries (deletion is not supported) |
 | POST | `/api/domain-search` | Search by domain |
 | POST | `/api/stats` | Browser statistics |
 | POST | `/api/most-visited` | Most visited pages |
 | POST | `/api/export` | Export history |
 | POST | `/api/advanced-search` | Advanced search |
-| POST | `/api/sync` | Sync between browsers |
+| POST | `/api/sync` | Sync between browsers (experimental) |
 | GET | `/api/bookmarks` | List available bookmarks |
 | POST | `/api/bookmarks/query` | Query bookmarks |
 | GET | `/api/downloads` | List available downloads |
 | POST | `/api/downloads/query` | Query downloads |
 | POST | `/api/compare-periods` | Compare browsing periods |
 | POST | `/api/productivity` | Analyze productivity |
-| POST | `/api/suggest-categories` | Suggest URL categories |
+| POST | `/api/suggest-categories` | List uncategorized pages |
 | POST | `/api/visualization` | Export visualization data |
 | POST | `/api/insights` | Generate insights report |
-| POST | `/api/subscribe` | Subscribe to history changes |
-| POST | `/api/unsubscribe` | Unsubscribe from history |
+| POST | `/api/subscribe` | Register a subscription (no events are delivered) |
+| POST | `/api/unsubscribe` | Remove a subscription |
 | POST | `/api/subscription-status` | Get subscription status |
 | POST | `/api/find-duplicates` | Find duplicate entries |
-| POST | `/api/delete-duplicates` | Delete duplicate entries |
+| POST | `/api/delete-duplicates` | Preview duplicates (deletion is not supported) |
 
 #### Request/Response Examples
 
@@ -585,22 +590,20 @@ get_downloads(query="pdf", browser="firefox")
 ```bash
 curl -X POST http://localhost:8080/api/search \
   -H "Content-Type: application/json" \
-  -d '{"query": "python tutorial", "limit": 10, "browser": "chrome", "format": "markdown"}'
+  -d '{"query": "python tutorial", "limit": 10, "browser": "chrome", "format": "json"}'
 ```
 
-**Response:**
+**Response** (with `"format": "json"`, each result is `[title, url, timestamp]`):
 ```json
 {
   "results": [
-    {
-      "title": "Python Tutorial",
-      "url": "https://docs.python.org/3/tutorial/",
-      "timestamp": "2024-01-15T10:30:00+00:00"
-    }
+    ["Python Tutorial", "https://docs.python.org/3/tutorial/", "2026-01-15T10:30:00+00:00"]
   ],
   "count": 1
 }
 ```
+
+With the default `"format": "markdown"`, `results` is a single markdown string.
 
 **GET /health**
 
@@ -613,10 +616,16 @@ curl http://localhost:8080/health
 {
   "status": "healthy",
   "service": "chronicle-mcp",
-  "version": "1.4.0",
-  "timestamp": "2024-01-15T10:30:00+00:00"
+  "version": "1.6.0",
+  "timestamp": "2026-01-15T10:30:00+00:00"
 }
 ```
+
+#### Limits
+
+Rate limits per client: 100 requests per minute by default, 30 for `/api/search`, `/api/recent` and
+`/api/count`, 10 for `/api/delete`. Health and metrics endpoints are exempt. See the
+[API reference](docs/API.md) for parameters, result limits and error codes.
 
 ---
 
@@ -628,49 +637,59 @@ ChronicleMCP can be configured using environment variables or a config file.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `CHRONICLE_CONFIG` | Path to config file | `~/.config/chronicle-mcp/config.toml` |
-| `CHRONICLE_PORT` | Default port | `8080` |
-| `CHRONICLE_HOST` | Default host | `127.0.0.1` |
-| `CHRONICLE_BROWSER` | Default browser | `chrome` |
+| `CHRONICLE_CONFIG` | Path to config file | see below |
+| `CHRONICLE_HOST` | Host for `http` and `mcp --sse` | `127.0.0.1` |
+| `CHRONICLE_PORT` | Port for `http` and `mcp --sse` | `8080` |
+| `CHRONICLE_BROWSER` | Default browser of the `http` server | `chrome` |
+| `CHRONICLE_LOG_LEVEL` | Log level | `INFO` |
+| `CHRONICLE_ALLOWED_HOSTS` | Comma-separated extra host names to accept | empty |
+| `CHRONICLE_ALLOWED_ORIGINS` | Comma-separated web origins allowed to call the server | empty |
 
 ### Config File
 
-Create `~/.config/chronicle-mcp/config.toml`:
+Without `CHRONICLE_CONFIG`, the first of `~/.config/chronicle-mcp/config.toml` and `chronicle.toml`
+in the current directory is used. On Python 3.10, install `chronicle-mcp[config]` to read it.
 
 ```toml
 [default]
 browser = "chrome"
-limit = 10
-format = "markdown"
 log_level = "INFO"
+
+[security]
+allowed_hosts = ["chronicle.internal"]
+allowed_origins = ["http://localhost:3000"]
 ```
 
 ---
 
 ## Security & Privacy
 
-- **Local-Only:** All data stays on your machine
-- **URL Sanitization:** Sensitive query parameters are automatically removed:
-  - `token`, `session`, `key`, `password`, `auth`, `sid`, `access_token`
+- **Local-Only:** Your history is not uploaded anywhere by ChronicleMCP. The client you connect (for
+  example an AI assistant) receives the results and may send them to its provider
+- **No authentication:** Do not expose the HTTP or SSE server to untrusted networks
+- **Host and Origin checks:** Requests for unknown host names get 421 and cross-origin browser requests
+  get 403. IP addresses and `localhost` are always accepted. Add DNS names, including Docker and
+  Kubernetes service names, to `allowed_hosts`. Wildcards are ignored
+- **URL Sanitization:** Sensitive query and fragment parameters such as `token`, `session`, `key`,
+  `password`, `auth`, `code` and `access_token` are removed
 - **Temp Files:** History is copied to temporary files that are cleaned up after each query
-- **No Data Collection:** Your browsing data is never sent to any server
 - **Error Messages:** No sensitive file paths are exposed
 
 ---
 
 ## Supported Browsers
 
-ChronicleMCP supports reading history from the following browsers:
+| Browser | Windows | macOS | Linux |
+|---------|---------|-------|-------|
+| Chrome | `%LocalAppData%\Google\Chrome\User Data\Default\History` | `~/Library/Application Support/Google/Chrome/Default/History` | `~/.config/google-chrome/Default/History` |
+| Edge | `%LocalAppData%\Microsoft\Edge\User Data\Default\History` | `~/Library/Application Support/Microsoft Edge/Default/History` | `~/.config/microsoft-edge/Default/History` |
+| Firefox | `%AppData%\Mozilla\Firefox\Profiles\*.default*\places.sqlite` | `~/Library/Application Support/Firefox/Profiles/*.default*/places.sqlite` | `~/.mozilla/firefox/*.default*/places.sqlite` |
+| Brave | `%LocalAppData%\BraveSoftware\Brave-Browser\User Data\Default\History` | `~/Library/Application Support/BraveSoftware/Brave-Browser/Default/History` | `~/.config/BraveSoftware/Brave-Browser/Default/History` |
+| Vivaldi | `%LocalAppData%\Vivaldi\User Data\Default\History` | `~/Library/Application Support/Vivaldi/Default/History` | `~/.config/vivaldi/Default/History` |
+| Opera | `%AppData%\Opera Software\Opera Stable\Default\History` | `~/Library/Application Support/com.operasoftware.Opera/History` | `~/.config/opera/History` |
+| Safari (not reliable) | N/A | `~/Library/Safari/History.db` | N/A |
 
-| Browser | Version | Windows | macOS | Linux |
-|---------|---------|---------|-------|-------|
-| Chrome | 120+ | `%LocalAppData%\Google\Chrome\User Data\Default\History` | `~/Library/Application Support/Google/Chrome/Default/History` | `~/.config/google-chrome/Default/History` |
-| Edge | 120+ | `%LocalAppData%\Microsoft\Edge\User Data\Default\History` | `~/Library/Application Support/Microsoft Edge/Default/History` | `~/.config/microsoft-edge/Default/History` |
-| Firefox | 121+ | `%AppData%\Mozilla\Firefox\Profiles\*.default\places.sqlite` | `~/Library/Mozilla/Firefox/Profiles/*.default/places.sqlite` | `~/.mozilla/firefox/*.default/places.sqlite` |
-| Brave | 1.30+ | `%LocalAppData%\BraveSoftware\Brave-Default\History` | `~/Library/Application Support/BraveSoftware/Brave-Default/History` | `~/.config/BraveSoftware/Brave-Default/History` |
-| Safari | 16+ | N/A | `~/Library/Safari/History.db` | N/A |
-| Vivaldi | 6.0+ | `%LocalAppData%\Vivaldi\Default\History` | `~/Library/Application Support/Vivaldi/Default/History` | `~/.config/vivaldi/Default/History` |
-| Opera | 105+ | `%AppData%\Opera Software\Opera Stable\History` | `~/Library/Application Support/com.operasoftware.Opera/History` | `~/.config/opera/History` |
+For Firefox, the most recently modified matching profile is used.
 
 ---
 

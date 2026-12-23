@@ -468,3 +468,50 @@ file_path = "{log_file}"
 
         logger = logging.getLogger("test")
         logger.info("Test message")
+
+
+class TestInvalidAndSecuritySettings:
+    """Bad values are ignored and security lists are loaded."""
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("CHRONICLE_LOG_LEVEL", "loud"),
+            ("CHRONICLE_CACHE_TTL", "soon"),
+            ("CHRONICLE_CACHE_TTL", "-5"),
+        ],
+    )
+    def test_bad_env_value_keeps_default(self, monkeypatch, caplog, name, value):
+        monkeypatch.setenv(name, value)
+        config = apply_env_overrides(Config())
+        assert config.log_level == "INFO"
+        assert config.cache.ttl_seconds == 300
+        assert f"Ignoring {name}" in caplog.text
+
+    def test_security_lists_default_empty(self):
+        security = SecurityConfig()
+        assert security.allowed_hosts == []
+        assert security.allowed_origins == []
+
+    def test_security_lists_from_toml_and_env(self, monkeypatch, tmp_path):
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(
+            '[security]\nallowed_hosts = ["a"]\nallowed_origins = "http://b, http://c"\n'
+        )
+        config = load_config(str(config_file))
+        assert config.security.allowed_hosts == ["a"]
+        assert config.security.allowed_origins == ["http://b", "http://c"]
+
+        monkeypatch.setenv("CHRONICLE_ALLOWED_HOSTS", "x, y,")
+        monkeypatch.setenv("CHRONICLE_ALLOWED_ORIGINS", "http://z")
+        config = apply_env_overrides(config)
+        assert config.security.allowed_hosts == ["x", "y"]
+        assert config.security.allowed_origins == ["http://z"]
+
+    def test_missing_config_file_is_not_a_warning(self, monkeypatch, tmp_path, caplog):
+        monkeypatch.delenv("CHRONICLE_CONFIG", raising=False)
+        monkeypatch.chdir(tmp_path)
+        with caplog.at_level(logging.DEBUG, logger="chronicle_mcp.config"):
+            load_config()
+        records = [r for r in caplog.records if r.message == "No config file path provided"]
+        assert [r.levelno for r in records] == [logging.DEBUG]

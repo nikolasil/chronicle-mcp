@@ -5,6 +5,7 @@ database connection lifecycle and exception mapping.
 """
 
 import logging
+import sqlite3
 from collections.abc import Callable
 from typing import Any
 
@@ -14,6 +15,7 @@ from chronicle_mcp.core.exceptions import (
     DatabaseError,
     DatabaseLockedError,
     PermissionDeniedError,
+    ServiceError,
 )
 
 logger = logging.getLogger(__name__)
@@ -24,12 +26,13 @@ from chronicle_mcp.connection import get_history_connection as _get_history_conn
 _get_history_connection = _get_history_connection_func
 
 
-def with_connection(browser: str, operation: Callable[..., Any]) -> Any:
+def with_connection(browser: str, operation: Callable[..., Any], path: str | None = None) -> Any:
     """Execute an operation with a database connection.
 
     Args:
         browser: Browser name
         operation: Function that takes a connection and returns data
+        path: Database to read instead of the browser's history path
 
     Returns:
         Result of the operation
@@ -40,6 +43,7 @@ def with_connection(browser: str, operation: Callable[..., Any]) -> Any:
         DatabaseLockedError: If database is locked
         PermissionDeniedError: If permission denied
         DatabaseError: For other database errors
+        ServiceError: Any other service error raised by the operation, unchanged
     """
     from chronicle_mcp.connection import (
         BrowserNotFoundError as ConnBrowserNotFoundError,
@@ -58,7 +62,12 @@ def with_connection(browser: str, operation: Callable[..., Any]) -> Any:
     )
 
     try:
-        with _get_history_connection(browser) as conn:
+        connection = (
+            _get_history_connection(browser, path=path)
+            if path
+            else _get_history_connection(browser)
+        )
+        with connection as conn:
             return operation(conn)
     except ConnBrowserNotFoundError:
         raise BrowserNotFoundError(browser)
@@ -71,6 +80,14 @@ def with_connection(browser: str, operation: Callable[..., Any]) -> Any:
     except ConnConnectionError as e:
         logger.error(f"Connection error: {e.message}")
         raise DatabaseError(f"Failed to access {browser} history: {e.message}")
+    except ServiceError:
+        raise
+    except sqlite3.OperationalError as e:
+        message = str(e).lower()
+        if "locked" in message or "busy" in message:
+            raise DatabaseLockedError(browser) from e
+        logger.exception("Unexpected database error")
+        raise DatabaseError(f"Database operation failed: {e}")
     except Exception as e:
         logger.exception("Unexpected database error")
         raise DatabaseError(f"Database operation failed: {e}")

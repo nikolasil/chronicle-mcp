@@ -4,6 +4,8 @@
 
 | Version | Supported |
 |---------|-----------|
+| 1.6.x   | :white_check_mark: |
+| 1.5.x   | :white_check_mark: |
 | 1.4.x   | :white_check_mark: |
 | 1.3.x   | :white_check_mark: |
 | 1.2.x   | :white_check_mark: |
@@ -54,6 +56,10 @@ ChronicleMCP implements the following security measures:
 - **Local-only data access**: All browser history stays on your machine
 - **URL sanitization**: Sensitive query parameters (tokens, sessions, keys) are
   automatically removed from URLs before display
+- **No authentication**: the HTTP and SSE servers have none; keep them on
+  `127.0.0.1`. See the [hardening guide](docs/SECURITY_HARDENING.md)
+- **Request checks**: unknown `Host` names and cross-origin browser requests are
+  rejected
 - **Temporary file handling**: Browser history is copied to temporary files
   that are cleaned up after each query
 - **Error message sanitization**: No sensitive file paths are exposed in error

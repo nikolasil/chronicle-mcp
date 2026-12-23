@@ -9,6 +9,37 @@ BROWSER_EPOCHS = {
 }
 
 
+def parse_date_bounds(start_date: str, end_date: str) -> tuple[datetime, datetime]:
+    """Parse an ISO date range into inclusive, timezone-aware bounds.
+
+    Values without a timezone are treated as UTC. A date-only end covers that
+    whole day; an end with an explicit time is used exactly.
+
+    Args:
+        start_date: Start in ISO format
+        end_date: End in ISO format
+
+    Returns:
+        Tuple of (start, end), both timezone-aware and inclusive
+
+    Raises:
+        ValueError: If either value is not a valid ISO date
+    """
+
+    def parse(value: str) -> datetime:
+        text = value.strip()
+        if text.endswith(("Z", "z")):
+            text = text[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(text)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+    start = parse(start_date)
+    end = parse(end_date)
+    if len(end_date.strip()) == 10:
+        end += timedelta(days=1) - timedelta(microseconds=1)
+    return start, end
+
+
 def format_timestamp(value: int, browser: str, unit: str = "microseconds") -> str:
     """
     Generic timestamp formatter for browser history databases.

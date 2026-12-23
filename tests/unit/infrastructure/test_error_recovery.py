@@ -14,8 +14,6 @@ import sqlite3
 
 import pytest
 
-pytestmark = pytest.mark.ci_excluded
-
 from chronicle_mcp.connection import (
     BrowserPathNotFoundError,
     DatabaseLockedError,
@@ -31,44 +29,19 @@ from chronicle_mcp.database import (
     query_history,
     sanitize_url,
 )
+from tests.conftest import add_chrome_downloads
 
 
 class TestDatabaseLockedHandling:
     """Tests for database locked error handling."""
 
-    @pytest.mark.skipif(os.name == "nt", reason="Database locking behaves differently on Windows")
-    def test_database_locked_raises_error(self, temp_dir, monkeypatch):
-        """Test that operational errors from locked database are handled."""
-        from chronicle_mcp import connection, paths
+    def test_database_locked_raises_error(self, mock_chrome_path):
+        """A 'database is locked' error in the body becomes DatabaseLockedError."""
+        from chronicle_mcp import connection
 
-        db_path = temp_dir / "locked.db"
-        conn = sqlite3.connect(str(db_path))
-        cursor = conn.cursor()
-        cursor.execute("""
-            CREATE TABLE urls (
-                id INTEGER PRIMARY KEY,
-                url TEXT NOT NULL,
-                title TEXT,
-                visit_count INTEGER DEFAULT 0,
-                last_visit_time INTEGER
-            )
-        """)
-        conn.commit()
-        conn.close()
-
-        def mock_get_browser_path(browser):
-            return str(db_path)
-
-        monkeypatch.setattr(paths, "get_browser_path", mock_get_browser_path)
-
-        conn2 = sqlite3.connect(str(db_path))
-        conn2.execute("BEGIN EXCLUSIVE")
-        try:
-            with pytest.raises((DatabaseLockedError, sqlite3.OperationalError)):
-                with connection.get_history_connection("chrome"):
-                    pass
-        finally:
-            conn2.close()
+        with pytest.raises(DatabaseLockedError):
+            with connection.get_history_connection("chrome"):
+                raise sqlite3.OperationalError("database is locked")
 
     def test_database_query_when_locked(self, sample_chrome_db):
         """Test behavior when database is locked during query."""
@@ -150,13 +123,14 @@ class TestCorruptedDatabaseHandling:
         db_path = temp_dir / "corrupted.db"
         db_path.write_bytes(b"SQLite format 3\x00" + b"\x00" * 100)
 
+        conn = sqlite3.connect(str(db_path))
         try:
-            conn = sqlite3.connect(str(db_path))
             result = query_downloads_chrome(conn, None, 10)
             assert result == []
-            conn.close()
         except sqlite3.DatabaseError:
             pass
+        finally:
+            conn.close()
 
     def test_corrupted_bookmarks_json(self, temp_dir):
         """Test handling of corrupted bookmarks JSON file."""
@@ -515,22 +489,14 @@ class TestDownloadEdgeCases:
         """Test downloads where filename might be empty."""
         conn = sqlite3.connect(sample_chrome_db)
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS downloads (
-                    id INTEGER PRIMARY KEY,
-                    filename TEXT,
-                    url TEXT,
-                    start_time INTEGER
-                )
-            """)
-            cursor.execute("""
-                INSERT INTO downloads (filename, url, start_time) VALUES
-                (NULL, 'https://example.com/file1.pdf', 13316000000000000),
-                ('', 'https://example.com/file2.pdf', 13315000000000000),
-                ('valid.pdf', 'https://example.com/file3.pdf', 13314000000000000)
-            """)
-            conn.commit()
+            add_chrome_downloads(
+                conn,
+                [
+                    ("", ["https://example.com/file1.pdf"], "", 13316000000000000),
+                    ("/d/", ["https://example.com/file2.pdf"], "", 13315000000000000),
+                    ("/d/valid.pdf", ["https://example.com/file3.pdf"], "", 13314000000000000),
+                ],
+            )
 
             result = query_downloads_chrome(conn, None, 10)
             assert len(result) == 1
@@ -542,23 +508,9 @@ class TestDownloadEdgeCases:
         """Test downloads with unicode characters in filename."""
         conn = sqlite3.connect(sample_chrome_db)
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS downloads (
-                    id INTEGER PRIMARY KEY,
-                    filename TEXT,
-                    url TEXT,
-                    start_time INTEGER
-                )
-            """)
-            cursor.execute(
-                """
-                INSERT INTO downloads (filename, url, start_time) VALUES
-                (?, ?, ?)
-            """,
-                ("文档.pdf", "https://example.com/doc.pdf", 13316000000000000),
+            add_chrome_downloads(
+                conn, [("/d/文档.pdf", ["https://example.com/doc.pdf"], "", 13316000000000000)]
             )
-            conn.commit()
 
             result = query_downloads_chrome(conn, None, 10)
             assert len(result) == 1

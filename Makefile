@@ -19,7 +19,7 @@ help:
 	@echo "  make deps         Update dependencies"
 	@echo "  make docs         Generate documentation"
 	@echo "  make build        Build package"
-	@echo "  make release      Create release"
+	@echo "  make release      Tag the current version and push the tag (after CI passed on main)"
 	@echo "  make check        Run all checks (lint, format, typecheck, test)"
 	@echo "  make precommit    Run pre-commit hooks"
 
@@ -86,11 +86,14 @@ docs-clean:
 build:
 	python -m build
 
+# Bump pyproject.toml and CHANGELOG.md, merge, wait for CI, then run this on main.
+# The tag starts the workflow that publishes; nothing is uploaded from here.
 release:
-	git tag v$$(python -c "import tomli; print(tomli.load(open('pyproject.toml', 'rb'))['project']['version'])")
-	git push && git push --tags
-	python -m build
-	twine upload dist/*
+	@git diff --quiet HEAD || { echo "Uncommitted changes"; exit 1; }
+	@git fetch origin main && test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || { echo "HEAD is not origin/main"; exit 1; }
+	@VERSION=$$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml); \
+	grep -q "^## \[$$VERSION\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $$VERSION"; exit 1; }; \
+	git tag "v$$VERSION" && git push origin "v$$VERSION"
 
 check:
 	ruff check .
@@ -105,7 +108,7 @@ docker-build:
 	docker build -t chronicle-mcp:latest .
 
 docker-run:
-	docker run -p 8080:8080 chronicle-mcp:latest
+	docker run -p 127.0.0.1:8080:8080 chronicle-mcp:latest
 
 install-precommit:
 	pre-commit install

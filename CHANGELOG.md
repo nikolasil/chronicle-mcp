@@ -1,3 +1,63 @@
+## [1.6.0] - 2026-12-22
+
+
+### Added
+
+
+- HTTP and MCP SSE servers check the `Host` header (421), the `Origin` header (403) and the `Content-Type` of requests with a body (415). Extra names are allowed with `allowed_hosts` and `allowed_origins` under `[security]`, or `CHRONICLE_ALLOWED_HOSTS` and `CHRONICLE_ALLOWED_ORIGINS`. IP addresses and `localhost` are always accepted; wildcards are ignored
+- MCP tools carry annotations (read-only, state-changing, destructive)
+- `UNSUPPORTED_OPERATION` error code (HTTP 501)
+
+
+### Changed
+
+
+- **Breaking:** `mcp --sse` now serves the MCP protocol at `/sse`. REST API users must run `chronicle-mcp http`
+- **Breaking:** `delete_history` and `delete_duplicate_history` with `confirm=True` return an unsupported-operation error instead of reporting success. Nothing was ever deleted. Previews still work
+- **Breaking:** container and Kubernetes service names, and any other DNS name used to reach the HTTP server, must be listed in `allowed_hosts`
+- **Breaking:** cross-origin browser requests are rejected unless the origin is listed in `allowed_origins`
+- `sync_history` writes only to Chromium-family targets (chrome, edge, brave, vivaldi, opera), in one transaction. It writes page rows, not visit rows, and is experimental
+- `confirm` and `dry_run` must be real booleans
+- Domain search and domain exclusions match the host and its subdomains, not text anywhere in the URL
+- Productivity categories match on the host and path, and analytics date ranges are applied, so scores differ from earlier releases
+- `suggest_categories` lists uncategorized pages with `suggested_category` set to null
+- Rate limits are applied by the running server: 100 requests per minute per client, 30 for search, recent and count, 10 for delete. Health and metrics endpoints are exempt
+
+
+### Fixed
+
+
+- `--browser`, `CHRONICLE_HOST`, `CHRONICLE_PORT` and `CHRONICLE_BROWSER` take effect
+- `sync_history` no longer adds duplicate rows
+- Domain search, date-range search, regex search and fuzzy search
+- Analytics date ranges and periods
+- Firefox and Brave detection, the newest Firefox profile is used, and Firefox history, statistics, export and downloads queries work
+- Downloads use the Chrome and Firefox database schemas
+- History is read including changes still in the write-ahead log, and temporary copies are removed
+- Markdown output escapes page titles, and CSV export escapes spreadsheet formulas
+- Error codes and error responses for invalid input
+- `http --daemon` (pip and pipx installs), `status` and stale PID files, including on Windows
+- In stdio mode, startup messages go to stderr
+- The standalone binaries start; the Windows asset is named `chronicle-mcp-windows.exe`
+- Release pipeline: the tag must match the package version and changelog, a failed build or smoke test stops publishing, and pre-releases are not tagged `latest`
+
+
+### Security
+
+
+- Tokens and credentials are removed from bookmark, download and duplicate URLs, and from URL fragments; more parameter names are recognised
+- Temporary database copies are readable by the owner only
+
+
+### Dependencies
+
+
+- `fastmcp` minimum raised to 2.13.0
+- `starlette` is allowed up to, not including, 1.7, and `uvicorn` up to, not including, 0.53
+
+
+---
+
 ## [1.5.3] - 2026-05-20
 
 
