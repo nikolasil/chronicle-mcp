@@ -20,7 +20,7 @@ from chronicle_mcp.database.timestamps import (
     format_firefox_timestamp,
     format_safari_timestamp,
 )
-from chronicle_mcp.database.utils import fuzzy_match_score, sanitize_url
+from chronicle_mcp.database.utils import fuzzy_match_score, sanitize_url, url_in_domain
 
 FUZZY_CANDIDATE_LIMIT = 5000
 SYNC_BUSY_TIMEOUT_SECONDS = 5.0
@@ -32,6 +32,7 @@ def _history_source(
     conn: sqlite3.Connection,
 ) -> tuple[dict[str, str], Callable[[int], str], list[tuple[str, ...]]]:
     """Return the columns, timestamp formatter and base conditions for a database."""
+    conn.create_function("url_in_domain", 2, url_in_domain, deterministic=True)
     schema = detect_schema(conn)
     cols = dict(get_schema_columns(schema))
     formatter = {
@@ -57,7 +58,9 @@ def _order_for(cols: dict[str, str], sort_by: str) -> tuple[str, str]:
 
 
 def _exclusions(cols: dict[str, str], exclude_domains: list[str] | None) -> list[tuple[str, ...]]:
-    return [(f"{cols['url_col']} NOT LIKE ?", f"%{domain}%") for domain in exclude_domains or []]
+    return [
+        (f"NOT url_in_domain({cols['url_col']}, ?)", domain) for domain in exclude_domains or []
+    ]
 
 
 def search_by_domain(
@@ -83,7 +86,7 @@ def search_by_domain(
     cursor = conn.cursor()
     cols, format_ts, conditions = _history_source(conn)
     title_col, url_col = cols["title_col"], cols["url_col"]
-    conditions.append((f"{url_col} LIKE ?", f"%{domain}%"))
+    conditions.append((f"url_in_domain({url_col}, ?)", domain))
 
     if query:
         search_query = f"%{query}%"
@@ -200,6 +203,8 @@ def export_history(
     import json
     from io import StringIO
 
+    from chronicle_mcp.core.formatters import escape_csv_cell
+
     cols, format_ts, conditions = _history_source(conn)
 
     if query:
@@ -233,7 +238,10 @@ def export_history(
         if rows:
             writer = csv.DictWriter(output, fieldnames=["title", "url", "timestamp"])
             writer.writeheader()
-            writer.writerows(rows)
+            for row in rows:
+                row["title"] = escape_csv_cell(row["title"] or "")
+                row["url"] = escape_csv_cell(row["url"])
+                writer.writerow(row)
         return output.getvalue()
     elif format_type == "json":
         return json.dumps({"exported_entries": len(rows), "entries": rows}, indent=2)

@@ -303,15 +303,15 @@ def format_delete_preview(query: str, count: int) -> str:
     """Format delete preview message.
 
     Args:
-        query: Search query that would be deleted
-        count: Number of entries that would be deleted
+        query: Search query that was matched
+        count: Number of matching entries
 
     Returns:
         Preview message string
     """
     return (
-        f"Permanent delete preview: {count} entries would be deleted "
-        f"matching '{query}'. Set confirm=true to execute."
+        f"Delete preview: {count} entries match '{query}'. Nothing was deleted: "
+        'deletion is not supported. Use the browser\'s own "clear browsing data" instead.'
     )
 
 

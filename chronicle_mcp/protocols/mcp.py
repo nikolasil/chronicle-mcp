@@ -775,7 +775,10 @@ def sync_history(
     Args:
         source_browser: Browser to copy history FROM
         target_browser: Browser to copy history TO
-        merge_strategy: "latest" (default), "combine" or "dedupe"
+        merge_strategy: What to do with pages the target already has:
+            - "latest": take the title and time of newer source entries (default)
+            - "combine": add the source visit counts; running it again adds them again
+            - "dedupe": leave them unchanged
         dry_run: If True, preview without writing (default: True)
 
     Returns:
@@ -971,14 +974,15 @@ def suggest_categories(
     browser: BrowserType = "chrome",
     limit: int = 20,
 ) -> str:
-    """Suggest categories for uncategorized URLs in browsing history.
+    """List the most visited pages that have no category.
 
-    Use this tool to help organize browsing history by suggesting categories
-    (work, news, social, entertainment, etc.) for URLs that haven't been categorized.
+    Use this tool to find pages the productivity categories (work, news, social,
+    entertainment, etc.) do not cover. suggested_category is always null: decide on a
+    fitting category yourself from the title and URL.
 
     Args:
         browser: Browser to analyze - case insensitive
-        limit: Maximum number of suggestions (1-100, default: 20)
+        limit: Maximum number of pages (1-100, default: 20)
 
     Returns:
         JSON envelope with success status, data.uncategorized list, and metadata

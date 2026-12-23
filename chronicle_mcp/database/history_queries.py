@@ -287,10 +287,9 @@ def format_results(
         ]
         return json.dumps({"results": items, "count": len(items)})
 
-    results = [
-        f"- **{title}**\n  URL: {sanitize_url(url)}\n  Timestamp: {ts}" for title, url, ts in rows
-    ]
-    return "\n\n".join(results)
+    from chronicle_mcp.core.formatters import format_search_results
+
+    return format_search_results([(title, sanitize_url(url), ts) for title, url, ts in rows], query)
 
 
 def delete_history(conn: sqlite3.Connection, query: str, limit: int = 100) -> int:

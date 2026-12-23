@@ -24,6 +24,40 @@ def sanitize_url(url: str) -> str:
     return reconstructed.geturl()
 
 
+def url_in_domain(url: str | None, domain: str) -> bool:
+    """Check whether a URL belongs to a domain.
+
+    A domain such as "github.com" matches that host and its subdomains, never
+    text elsewhere in the URL. An optional path ("github.com/org") must be a
+    prefix of the URL's path. A name without a dot ("github") matches any host
+    that contains it.
+
+    Args:
+        url: URL to check
+        domain: Host to look for, optionally with a scheme, port or path
+
+    Returns:
+        True if the URL belongs to the domain
+    """
+    try:
+        parsed = urlparse(url or "")
+        host = parsed.hostname or ""
+    except ValueError:
+        return False
+
+    wanted, _, path = domain.strip().lower().split("://")[-1].partition("/")
+    path = path.rstrip("/")
+    if path and not f"{parsed.path.lower()}/".startswith(f"/{path}/"):
+        return False
+    if not wanted or not host:
+        return False
+    if ":" in wanted:
+        return parsed.netloc.rsplit("@", 1)[-1].lower() == wanted
+    if "." in wanted:
+        return host == wanted or host.endswith(f".{wanted}")
+    return wanted in host
+
+
 def _strip_sensitive_params(params: str) -> str:
     sensitive_params = {
         "token",
