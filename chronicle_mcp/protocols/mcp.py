@@ -314,7 +314,7 @@ def list_available_browsers() -> str:
         List of available browsers (chrome, edge, firefox)
     """
     result = HistoryService.list_available_browsers()
-    return result  # type: ignore[return-value]  # type: ignore[return-value]
+    return result  # type: ignore[return-value]
 
 
 @mcp_tool

@@ -234,7 +234,7 @@ class EventBroadcaster:
             subscription_manager: Manager to use for subscriptions
         """
         self._manager = subscription_manager
-        self._queues: dict[str, asyncio.Queue] = {}
+        self._queues: dict[str, asyncio.Queue[HistoryEvent]] = {}
         self._lock = asyncio.Lock()
 
     async def connect(
