@@ -1,5 +1,8 @@
 """Tests for analysis service methods."""
 
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from chronicle_mcp.core import HistoryService
@@ -247,6 +250,11 @@ class TestExportVisualization:
         self, mock_chrome_path, sample_chrome_db
     ):
         """Doughnut chart should have category labels."""
+        with sqlite3.connect(sample_chrome_db) as conn:
+            now = datetime.now(timezone.utc) - datetime(1601, 1, 1, tzinfo=timezone.utc)
+            conn.execute("UPDATE urls SET last_visit_time = ?", (now // timedelta(microseconds=1),))
+        conn.close()
+
         result = HistoryService.export_visualization(browser="chrome")
         doughnut_chart = next((c for c in result["charts"] if c["type"] == "doughnut"), None)
         assert doughnut_chart is not None
@@ -392,3 +400,205 @@ class TestAnalyticsWithRealisticData:
             "# Browsing Insights Report" in result["summary_markdown"]
             or "Browsing Insights" in result["summary_markdown"]
         )
+
+
+EPOCHS = {
+    "chrome": datetime(1601, 1, 1, tzinfo=timezone.utc),
+    "firefox": datetime(1970, 1, 1, tzinfo=timezone.utc),
+}
+
+
+def _micros(browser, when):
+    return (when - EPOCHS[browser]) // timedelta(microseconds=1)
+
+
+def _ago(**kwargs):
+    return datetime.now(timezone.utc) - timedelta(**kwargs)
+
+
+@pytest.fixture
+def make_history(tmp_path, monkeypatch):
+    """Create a synthetic history of (url, title, visit_count, datetime) rows."""
+    from chronicle_mcp import connection, paths
+
+    def make(rows, browser="chrome"):
+        db_path = str(tmp_path / f"{browser}.sqlite")
+        table, column = (
+            ("moz_places", "last_visit_date")
+            if browser == "firefox"
+            else ("urls", "last_visit_time")
+        )
+        conn = sqlite3.connect(db_path)
+        conn.execute(
+            f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, url TEXT, title TEXT, "
+            f"visit_count INTEGER, {column} INTEGER)"
+        )
+        conn.executemany(
+            f"INSERT INTO {table} (url, title, visit_count, {column}) VALUES (?, ?, ?, ?)",
+            [
+                (url, title, count, None if when is None else _micros(browser, when))
+                for url, title, count, when in rows
+            ],
+        )
+        conn.commit()
+        conn.close()
+        monkeypatch.setattr(paths, "get_browser_path", lambda name: db_path)
+        monkeypatch.setattr(connection, "get_browser_path", lambda name: db_path)
+        return db_path
+
+    return make
+
+
+class TestCategoryCounting:
+    """Each page counts in exactly one category."""
+
+    ROWS = [
+        ("https://dropbox.com/home", "Dropbox", 1),
+        ("https://www.netflix.com/title/1", "Netflix", 2),
+        ("https://www.google.com/search?q=github.com", "Search", 4),
+        ("https://www.linkedin.com/learning/python", "Course", 8),
+        ("https://linkedin.com/feed", "Feed", 16),
+        ("https://github.com.evil.io/x", "Evil", 32),
+        ("http://[broken", "Broken", 64),
+    ]
+
+    def test_counts_are_exclusive_and_sum_to_total(self, make_history):
+        make_history([(url, title, count, _ago(hours=1)) for url, title, count in self.ROWS])
+
+        breakdown = HistoryService.analyze_productivity(browser="chrome")["category_breakdown"]
+
+        assert {name: data["count"] for name, data in breakdown.items()} == {
+            "entertainment": 2,
+            "learning": 8,
+            "social": 16,
+            "uncategorized": 101,
+        }
+
+    def test_suggestions_are_uncategorized_web_pages_limited_after_filtering(self, make_history):
+        make_history(
+            [
+                ("https://github.com/a", "Work", 100, _ago(hours=1)),
+                ("file:///tmp/a", "Local file", 90, _ago(hours=1)),
+                ("https://dropbox.com/a", "Dropbox", 5, _ago(hours=1)),
+                ("https://example.com/a?token=abc", "Example", 3, _ago(hours=1)),
+                ("https://example.org/", "Other", 1, _ago(hours=1)),
+            ]
+        )
+
+        result = HistoryService.suggest_categories(browser="chrome", limit=2)
+
+        assert result["uncategorized"] == [
+            {
+                "title": "Dropbox",
+                "url": "https://dropbox.com/a",
+                "visit_count": 5,
+                "suggested_category": None,
+            },
+            {
+                "title": "Example",
+                "url": "https://example.com/a",
+                "visit_count": 3,
+                "suggested_category": None,
+            },
+        ]
+
+
+@pytest.mark.parametrize("browser", ["chrome", "firefox"])
+class TestDateWindows:
+    """Date ranges and periods are applied, on both database layouts."""
+
+    @pytest.fixture
+    def history(self, make_history, browser):
+        rows = [
+            ("https://github.com/new", "New", 3, _ago(hours=2)),
+            ("https://reddit.com/old", "Old", 50, _ago(days=90)),
+        ]
+        if browser == "firefox":
+            rows.append(("https://bookmark.example/", "Never visited", 0, None))
+        make_history(rows, browser)
+
+    def test_analyze_productivity(self, history, browser):
+        everything = HistoryService.analyze_productivity(browser=browser)
+        recent = HistoryService.analyze_productivity(
+            start_date=_ago(days=3).date().isoformat(), browser=browser
+        )
+        old = HistoryService.analyze_productivity(
+            end_date=_ago(days=30).date().isoformat(), browser=browser
+        )
+
+        def counts(result):
+            return {name: data["count"] for name, data in result["category_breakdown"].items()}
+
+        assert counts(everything) == {"work": 3, "social": 50}
+        assert counts(recent) == {"work": 3}
+        assert counts(old) == {"social": 50}
+
+    @pytest.mark.parametrize("period", ["day", "week", "month"])
+    def test_export_visualization(self, history, browser, period):
+        charts = HistoryService.export_visualization(period=period, browser=browser)["charts"]
+
+        assert charts[0]["data"]["labels"] == ["work"]
+        assert charts[0]["data"]["datasets"][0]["data"] == [3]
+        assert charts[1]["data"]["labels"] == ["github.com"]
+        assert charts[1]["data"]["datasets"][0]["data"] == [3]
+        assert sum(charts[2]["data"]["datasets"][0]["data"]) == 1
+
+    @pytest.mark.parametrize("period", ["week", "invalid"])
+    def test_insights_report(self, history, browser, period):
+        result = HistoryService.generate_insights_report(
+            period=period, browser=browser, format_type="json"
+        )
+
+        assert result["data"]["stats"]["total_entries"] == 1
+        assert result["data"]["stats"]["total_visits"] == 3
+        assert result["data"]["top_domains"] == [("github.com", 3)]
+        assert "**Score:** 100/100 (A)\n" in result["summary_markdown"]
+
+    def test_compare_time_periods(self, history, browser):
+        old_day = _ago(days=90).date().isoformat()
+        result = HistoryService.compare_time_periods(
+            start_date1=old_day,
+            end_date1=old_day,
+            start_date2=_ago(days=3).date().isoformat(),
+            end_date2=_ago(days=0).date().isoformat(),
+            browser=browser,
+        )
+
+        assert result["period1"]["total_visits"] == 50
+        assert result["period1"]["top_domains"] == [("reddit.com", 50)]
+        assert result["period1"]["category_breakdown"]["social"] == 50
+        assert result["period2"]["top_domains"] == [("github.com", 3)]
+        assert result["period2"]["category_breakdown"]["social"] == 0
+        assert result["category_breakdown"]["work"] == 3
+        assert result["category_breakdown"]["social"] == 50
+        assert result["changes"]["total_visits_delta"] == -47
+
+    def test_suggest_categories_skips_never_visited(self, history, browser):
+        result = HistoryService.suggest_categories(browser=browser)
+
+        assert result["uncategorized"] == []
+
+
+@pytest.mark.parametrize("browser", ["chrome", "firefox"])
+def test_date_only_range_covers_the_whole_day(make_history, browser):
+    from chronicle_mcp.database import get_hourly_stats_for_period, search_history_for_period
+
+    day = datetime(2024, 3, 10, tzinfo=timezone.utc)
+    db_path = make_history(
+        [
+            ("https://a.example/", "Noon", 2, day.replace(hour=12)),
+            ("https://b.example/", "Next midnight", 7, day + timedelta(days=1)),
+        ],
+        browser,
+    )
+
+    conn = sqlite3.connect(db_path)
+    try:
+        found = search_history_for_period(conn, "2024-03-10", "2024-03-10")
+        stats = get_hourly_stats_for_period(conn, "2024-03-10", "2024-03-10")
+    finally:
+        conn.close()
+
+    assert found == [("Noon", "https://a.example/", "2024-03-10T12:00:00+00:00")]
+    assert stats["total_visits"] == 2
+    assert stats["top_domains"] == [("a.example", 2)]

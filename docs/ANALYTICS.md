@@ -13,6 +13,19 @@ ChronicleMCP provides advanced analytics features for understanding browsing pat
 
 ---
 
+## Date Ranges and Visit Counts
+
+Browser history stores one row per URL with a **lifetime** visit count. Every
+windowed number therefore means "lifetime visits of pages last visited in the
+window", not visits made during the window.
+
+- `day`, `week` and `month` are the last 1, 7 and 30 days.
+- A date without a time (`2024-01-31`) as an end date covers that whole day.
+- Values without a timezone are treated as UTC.
+- On Firefox, pages that were never visited (such as bookmarks) are ignored.
+
+---
+
 ## Productivity Analysis
 
 Analyze your browsing productivity with a calculated score and category breakdown.
@@ -25,41 +38,51 @@ def analyze_productivity(
 ) -> dict[str, Any]
 ```
 
+Without dates, all history is analyzed. Either date may be given on its own.
+
 **Example:**
 
 ```python
 result = HistoryService.analyze_productivity(browser="chrome")
 # Returns: {
 #     "productivity_score": 72,
-#     "grade": "B+",
+#     "grade": "C",
 #     "category_breakdown": {...},
 #     "recommendations": [...],
-#     "browser": "chrome"
+#     "browser": "chrome",
+#     "period": {"start": None, "end": None}
 # }
 ```
 
 ### Productivity Grades
 
-| Score | Grade | Description |
-|-------|-------|-------------|
-| 80-100 | A | Highly productive browsing |
-| 60-79 | B | Good balance |
-| 40-59 | C | Needs improvement |
-| 0-39 | D | Low productivity |
+| Score | Grade |
+|-------|-------|
+| 90-100 | A |
+| 80-89 | B |
+| 70-79 | C |
+| 60-69 | D |
+| 0-59 | F |
+
+The grade is `N/A` when there are no visits.
 
 ### Categories
 
-Browsing is categorized into:
+| Category | Examples | Weight |
+|----------|----------|--------|
+| `work` | github.com, stackoverflow.com, slack.com | 1.0 |
+| `learning` | docs.python.org, coursera.org, linkedin.com/learning | 0.8 |
+| `health` | nih.gov, strava.com | 0.7 |
+| `news` | bbc.com, news.ycombinator.com | 0.0 |
+| `shopping` | amazon.com, ebay.com | -0.2 |
+| `entertainment` | youtube.com, netflix.com, imdb.com | -0.3 |
+| `social` | reddit.com, x.com, linkedin.com | -0.5 |
+| `uncategorized` | Everything else | 0.0 |
 
-- **Development** - Programming, documentation, code hosting
-- **Search** - Search engines and portals
-- **Social** - Social media platforms
-- **Video** - Video streaming and content
-- **News** - News and media sites
-- **Shopping** - E-commerce and retail
-- **Entertainment** - Games, humor, leisure
-- **Education** - Online courses, tutorials
-- **Other** - Uncategorized
+A pattern matches `http`/`https` URLs on that host or its subdomains
+(`x.com` matches `www.x.com`, not `dropbox.com`). A pattern with a path also
+requires that path or one below it. The longest matching pattern wins, and each
+page counts in exactly one category.
 
 ---
 
@@ -98,14 +121,16 @@ result = HistoryService.compare_time_periods(
         "end": "2024-01-31",
         "total_visits": 1500,
         "unique_urls": 400,
-        "top_domains": [["github.com", 200], ...]
+        "top_domains": [["github.com", 200], ...],
+        "category_breakdown": {"work": 900, "uncategorized": 600, ...}
     },
     "period2": {
         "start": "2024-02-01",
         "end": "2024-02-29",
         "total_visits": 1800,
         "unique_urls": 450,
-        "top_domains": [["github.com", 250], ...]
+        "top_domains": [["github.com", 250], ...],
+        "category_breakdown": {"work": 1100, "uncategorized": 700, ...}
     },
     "changes": {
         "total_visits_delta": 300,
@@ -113,15 +138,18 @@ result = HistoryService.compare_time_periods(
         "top_domains_gained": ["newsite.com"],
         "top_domains_lost": ["oldsite.com"]
     },
-    "category_breakdown": {...}
+    "category_breakdown": {...}  # pages last visited in either period
 }
 ```
+
+`top_domains` counts visits, not URLs.
 
 ---
 
 ## Category Suggestions
 
-Suggest categories for uncategorized URLs based on URL patterns.
+List the most visited web pages that have no category, so they can be
+categorized. No category is guessed: `suggested_category` is always `None`.
 
 ```python
 def suggest_categories(
@@ -137,10 +165,10 @@ result = HistoryService.suggest_categories(browser="chrome", limit=20)
 # Returns: {
 #     "uncategorized": [
 #         {
-#             "title": "Repo Issues",
-#             "url": "https://github.com/user/repo/issues",
+#             "title": "Example Page",
+#             "url": "https://example.com/page",
 #             "visit_count": 15,
-#             "suggested_category": "Development"
+#             "suggested_category": None
 #         }
 #     ],
 #     "count": 1,
@@ -167,7 +195,7 @@ def export_visualization(
 | Parameter | Values | Description |
 |-----------|--------|-------------|
 | `format_type` | `chart_json`, `csv` | Output format |
-| `period` | `day`, `week`, `month` | Time period |
+| `period` | `day`, `week`, `month` | Time period (other values mean `month`) |
 | `browser` | Browser name | Browser to analyze |
 
 **Example:**
@@ -185,7 +213,7 @@ result = HistoryService.export_visualization(
 #             "type": "doughnut",
 #             "title": "Time by Category",
 #             "data": {
-#                 "labels": ["Development", "Search", ...],
+#                 "labels": ["work", "social", ...],
 #                 "datasets": [{
 #                     "data": [45, 20, ...],
 #                     "backgroundColor": ["#4CAF50", "#2196F3", ...]
@@ -217,7 +245,7 @@ result = HistoryService.export_visualization(
     browser="firefox"
 )
 # Returns: {
-#     "content": "Category,Count,Percentage,Weight\nDevelopment,150,45.0,45\n...",
+#     "content": "Category,Count,Percentage,Weight\nwork,150,45.0,1.0\n...",
 #     "format": "csv",
 #     "period": "week"
 # }
@@ -241,7 +269,7 @@ def generate_insights_report(
 
 | Parameter | Values | Description |
 |-----------|--------|-------------|
-| `period` | `day`, `week`, `month` | Time period |
+| `period` | `day`, `week`, `month` | Time period (other values mean `week`) |
 | `browser` | Browser name | Browser to analyze |
 | `format_type` | `markdown`, `json` | Output format |
 
@@ -274,11 +302,10 @@ result = HistoryService.generate_insights_report(
 
 ## Productivity
 
-**Score:** 72/100 (B+)
+**Score:** 72/100 (C)
 
-## Categories
-- **Development** (Code & Documentation): 450 visits (30%)
-- **Search** (Search Engines): 300 visits (20%)
+- **Work** (Software development, documentation, project management): 450 visits (30.0%)
+- **Social** (Social media platforms and networking): 300 visits (20.0%)
 ...
 
 ## Top Domains
@@ -288,14 +315,14 @@ result = HistoryService.generate_insights_report(
 
 ## Recommendations
 - Consider limiting time on social media
-- Great focus on development resources!
+- Great focus on work-related sites! Keep up the productive browsing
 ```
 
 ---
 
 ## Duplicate Detection
 
-Find and remove duplicate history entries based on URL similarity.
+Find duplicate history entries based on URL similarity.
 
 ```python
 def find_duplicate_entries(
@@ -347,6 +374,12 @@ result = HistoryService.find_duplicate_entries(
 
 ### Deleting Duplicates
 
+Deletion is not supported in this release: ChronicleMCP reads a temporary copy
+of the history database, so nothing can be removed from the browser.
+`delete_duplicates(confirm=False)` returns a preview. `confirm=True` raises an
+unsupported operation error. To remove history, use the browser's own
+"clear browsing data".
+
 ```python
 def delete_duplicates(
     browser: str,
@@ -356,30 +389,11 @@ def delete_duplicates(
 ) -> dict[str, Any]
 ```
 
-**Parameters:**
-
-| Parameter | Values | Description |
-|-----------|--------|-------------|
-| `keep_strategy` | `most_visits`, `most_recent`, `first` | Which entry to keep |
-| `confirm` | Boolean | Must be `True` to actually delete |
-
 **Example:**
 
 ```python
-# Preview what would be deleted
-result = HistoryService.delete_duplicates(
-    browser="chrome",
-    confirm=False
-)
-# Returns preview
-
-# Actually delete
-result = HistoryService.delete_duplicates(
-    browser="chrome",
-    keep_strategy="most_visits",
-    confirm=True
-)
-# Returns deletion summary
+result = HistoryService.delete_duplicates(browser="chrome", confirm=False)
+# Returns a preview
 ```
 
 ---
@@ -395,8 +409,8 @@ These features are available as MCP tools:
 | `suggest_categories` | Suggest categories for uncategorized URLs |
 | `export_visualization` | Export Chart.js compatible data |
 | `generate_insights_report` | Create comprehensive browsing report |
-| `find_duplicate_entries` | Find potential duplicate URLs |
-| `delete_duplicates` | Remove duplicate history entries |
+| `find_duplicate_history` | Find potential duplicate URLs |
+| `delete_duplicate_history` | Preview duplicate removal (deletion is not supported) |
 
 ---
 

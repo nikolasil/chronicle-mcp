@@ -6,6 +6,8 @@ productivity and browsing habit analysis.
 
 from typing import Any
 
+from chronicle_mcp.database.analytics_helpers import build_category_matcher
+
 CATEGORY_PATTERNS: dict[str, list[str]] = {
     "work": [
         "github.com",
@@ -104,7 +106,7 @@ CATEGORY_PATTERNS: dict[str, list[str]] = {
         "spotify.com",
         "soundcloud.com",
         "bandcamp.com",
-        "imbd.com",
+        "imdb.com",
         "rottentomatoes.com",
         "goodreads.com",
         "audible.com",
@@ -149,7 +151,7 @@ DEFAULT_CATEGORIES = list(CATEGORY_PATTERNS.keys())
 
 def categorize_url(url: str) -> str | None:
     """
-    Categorize a URL based on domain matching.
+    Categorize a URL based on its host and path.
 
     Args:
         url: The URL to categorize
@@ -160,22 +162,7 @@ def categorize_url(url: str) -> str | None:
     if not url:
         return None
 
-    url_lower = url.lower()
-
-    for category, patterns in CATEGORY_PATTERNS.items():
-        for pattern in patterns:
-            if pattern in url_lower:
-                start_idx = url_lower.find(pattern)
-                end_idx = start_idx + len(pattern)
-                before = url_lower[:start_idx]
-                after = url_lower[end_idx:]
-
-                if (before == "https://" or before == "http://" or before == "//") and (
-                    end_idx == len(url_lower) or after[0] in "/."
-                ):
-                    return category
-
-    return None
+    return build_category_matcher(CATEGORY_PATTERNS)(url)
 
 
 def get_url_category_score(url: str) -> tuple[str | None, float]:
