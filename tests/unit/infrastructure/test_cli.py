@@ -17,6 +17,7 @@ from click.testing import CliRunner
 from fastmcp import Client
 
 from chronicle_mcp import cli
+from chronicle_mcp.protocols import mcp as mcp_server
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -311,7 +312,7 @@ class TestMCPCommand:
         from chronicle_mcp.cli import cli
 
         runner = CliRunner()
-        with patch("chronicle_mcp.protocols.mcp.mcp.run") as mock_run:
+        with patch.object(mcp_server, "run") as mock_run:
             result = runner.invoke(cli, ["mcp", "--sse", "--host", "0.0.0.0", "--port", "9090"])
         assert result.exit_code == 0
         assert result.stdout == ""
