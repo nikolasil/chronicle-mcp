@@ -256,7 +256,8 @@ class TestFormatDeletePreview:
         assert "preview" in result.lower()
         assert "5 entries" in result
         assert "test" in result
-        assert "confirm=true" in result
+        assert "Nothing was deleted" in result
+        assert "confirm" not in result
 
 
 class TestFormatDeleteResult:

@@ -132,10 +132,8 @@ class TestSearch:
         assert titles(results) == ["Zeta", "Alpha python"]
 
     def test_domain_exclusion_applies_to_title_matches(self, chrome_conn):
-        results = search_by_domain(
-            chrome_conn, "python", query="python", exclude_domains=["evil.com"]
-        )
-        assert titles(results) == ["Zeta"]
+        results = search_by_domain(chrome_conn, "com", query="python", exclude_domains=["evil.com"])
+        assert titles(results) == ["Zeta", "Alpha python"]
 
     def test_same_day_range_covers_the_whole_day(self, chrome_conn):
         results = search_by_date(chrome_conn, "python", "2024-06-15", "2024-06-15")

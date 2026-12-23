@@ -132,6 +132,7 @@ class TestGetDownloads:
         import sqlite3
 
         from chronicle_mcp.core import bookmarks_service
+        from tests.conftest import add_chrome_downloads
 
         db_path = temp_dir / "History"
         conn = sqlite3.connect(str(db_path))
@@ -145,18 +146,10 @@ class TestGetDownloads:
                 last_visit_time INTEGER
             )
         """)
-        cursor.execute("""
-            CREATE TABLE downloads (
-                id INTEGER PRIMARY KEY,
-                filename TEXT,
-                url TEXT,
-                start_time INTEGER
-            )
-        """)
-        cursor.execute("""
-            INSERT INTO downloads (filename, url, start_time) VALUES
-            ('test.pdf', 'https://example.com/test.pdf', 13316000000000000)
-        """)
+        add_chrome_downloads(
+            conn,
+            [("/d/test.pdf", ["https://example.com/test.pdf"], "", 13316000000000000)],
+        )
         conn.commit()
         conn.close()
 
