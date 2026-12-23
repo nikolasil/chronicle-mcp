@@ -618,7 +618,7 @@ curl http://localhost:8080/health
 {
   "status": "healthy",
   "service": "chronicle-mcp",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "timestamp": "2026-01-15T10:30:00+00:00"
 }
 ```

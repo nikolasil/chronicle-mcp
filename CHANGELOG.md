@@ -1,3 +1,14 @@
+## [1.6.1] - 2026-12-23
+
+Documentation only: the package code is the same as in 1.6.0.
+
+### Added
+
+- Documentation site at https://nikolasil.github.io/chronicle-mcp/, linked from the README and PyPI
+- `docs` extra with the tools that build the site
+
+---
+
 ## [1.6.0] - 2026-12-22
 
 

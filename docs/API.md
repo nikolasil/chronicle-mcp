@@ -58,7 +58,7 @@ Sensitive query and fragment parameters are removed from returned URLs.
 
 | Method | Path | Response |
 |--------|------|----------|
-| GET | `/health` | `{"status": "healthy", "service": "chronicle-mcp", "version": "1.6.0", "timestamp": "..."}` |
+| GET | `/health` | `{"status": "healthy", "service": "chronicle-mcp", "version": "1.6.1", "timestamp": "..."}` |
 | GET | `/ready` | `status` (`ready`, or `degraded` without browsers), `service`, `browsers`, `timestamp` |
 | GET | `/metrics` | `uptime_seconds`, `requests_total`, `requests_per_second`, `average_latency_seconds`, `browsers_available` |
 | GET | `/metrics/prometheus` | Prometheus text format |
