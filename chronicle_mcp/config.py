@@ -43,6 +43,15 @@ def _validate_ttl_from_env(value: str) -> int:
 logger = logging.getLogger(__name__)
 
 
+def _string_list(value: Any) -> list[str]:
+    """Accept a list of strings or one comma separated string."""
+    items = value.split(",") if isinstance(value, str) else value
+    if not isinstance(items, list):
+        logger.warning(f"Ignoring invalid list value: {value!r}")
+        return []
+    return [item.strip() for item in items if isinstance(item, str) and item.strip()]
+
+
 def get_version() -> str:
     """Get the current version of ChronicleMCP."""
     try:
@@ -105,7 +114,9 @@ class SecurityConfig:
             "hash",
         ]
     )
-    allowed_origins: list[str] = field(default_factory=lambda: ["localhost", "127.0.0.1"])
+    # Extra Host names and cross-origin web origins the HTTP servers accept
+    allowed_hosts: list[str] = field(default_factory=list)
+    allowed_origins: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -176,7 +187,7 @@ def load_config(config_path: str | None = None) -> Config:
             return config
 
     if config_path is None:
-        logger.warning("No config file path provided")
+        logger.debug("No config file path provided")
         return config
 
     try:
@@ -220,6 +231,10 @@ def load_config(config_path: str | None = None) -> Config:
                 config.security.sanitize_urls = security_section["sanitize_urls"]
             if "sensitive_params" in security_section:
                 config.security.sensitive_params = security_section["sensitive_params"]
+            if "allowed_hosts" in security_section:
+                config.security.allowed_hosts = _string_list(security_section["allowed_hosts"])
+            if "allowed_origins" in security_section:
+                config.security.allowed_origins = _string_list(security_section["allowed_origins"])
 
         if "advanced" in data:
             advanced_section = data["advanced"]
@@ -273,8 +288,7 @@ def apply_env_overrides(config: Config) -> Config:
     Returns:
         Modified Config object
 
-    Raises:
-        ValueError: If environment variables contain invalid values
+    Invalid values are logged and ignored.
     """
     browser = get_env_override("browser", config.default_browser)
     if browser:
@@ -290,11 +304,25 @@ def apply_env_overrides(config: Config) -> Config:
 
     log_level = os.environ.get("CHRONICLE_LOG_LEVEL")
     if log_level:
-        config.log_level = _validate_log_level(log_level)
+        try:
+            config.log_level = _validate_log_level(log_level)
+        except ValueError as e:
+            logger.warning(f"Ignoring CHRONICLE_LOG_LEVEL: {e}")
 
     cache_ttl = os.environ.get("CHRONICLE_CACHE_TTL")
     if cache_ttl is not None and cache_ttl != "":
-        config.cache.ttl_seconds = _validate_positive_int(int(cache_ttl), "cache_ttl")
+        try:
+            config.cache.ttl_seconds = _validate_positive_int(int(cache_ttl), "cache_ttl")
+        except ValueError as e:
+            logger.warning(f"Ignoring CHRONICLE_CACHE_TTL: {e}")
+
+    allowed_hosts = os.environ.get("CHRONICLE_ALLOWED_HOSTS")
+    if allowed_hosts:
+        config.security.allowed_hosts = _string_list(allowed_hosts)
+
+    allowed_origins = os.environ.get("CHRONICLE_ALLOWED_ORIGINS")
+    if allowed_origins:
+        config.security.allowed_origins = _string_list(allowed_origins)
 
     return config
 

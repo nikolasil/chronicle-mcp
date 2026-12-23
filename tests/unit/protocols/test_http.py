@@ -3,16 +3,68 @@
 These tests verify the HTTP REST API endpoints.
 """
 
+import json
+import logging
+import signal
+import threading
+import time
+from contextlib import contextmanager
+
+import httpx
 import pytest
+import uvicorn
 from starlette.testclient import TestClient
 
-from chronicle_mcp.protocols.http import app
+from chronicle_mcp.core import HistoryService
+from chronicle_mcp.core.exceptions import (
+    BrowserNotFoundError,
+    BrowserPathNotFoundError,
+    DatabaseError,
+    DatabaseLockedError,
+    InvalidDateRangeError,
+    PermissionDeniedError,
+    UnsupportedOperationError,
+    ValidationError,
+)
+from chronicle_mcp.protocols.http import app, create_app, run_http_server, warn_if_exposed
+from chronicle_mcp.protocols.routes._shared import RequestMetrics, limiter
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limits():
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
+def make_client(**kwargs):
+    return TestClient(create_app(**kwargs), base_url="http://localhost")
+
+
+@contextmanager
+def live_server(application):
+    """Serve the application with a real uvicorn on a free port."""
+    server = uvicorn.Server(
+        uvicorn.Config(application, host="127.0.0.1", port=0, log_config=None, lifespan="on")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not server.started:
+            assert thread.is_alive() and time.monotonic() < deadline
+            time.sleep(0.01)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(10)
 
 
 @pytest.fixture
 def http_client(mock_chrome_path):
     """Provides a synchronous HTTP client for testing with mocked browser."""
-    with TestClient(app=app) as client:
+    with TestClient(app=app, base_url="http://localhost") as client:
         yield client
 
 
@@ -374,3 +426,293 @@ class TestDownloadsErrorHandling:
         assert response.status_code == 500
         data = response.json()
         assert "error" in data
+
+
+class TestRequestGuard:
+    """DNS rebinding and cross-site request protection."""
+
+    @pytest.mark.parametrize(
+        "host",
+        [
+            "evil.example",
+            "127.0.0.1.evil.example",
+            "localhost.evil.example",
+            "evil.example@localhost",
+            "",
+        ],
+    )
+    def test_foreign_host_is_rejected(self, http_client, host):
+        response = http_client.get("/health", headers={"host": host})
+        assert response.status_code == 421
+        assert response.json()["error"] == "Host not allowed"
+
+    @pytest.mark.parametrize(
+        "host", ["localhost:8080", "127.0.0.1:8080", "[::1]:8080", "192.168.1.20:8080"]
+    )
+    def test_local_names_and_ip_literals_are_accepted(self, http_client, host):
+        assert http_client.get("/health", headers={"host": host}).status_code == 200
+
+    @pytest.mark.parametrize(
+        "origin",
+        ["http://evil.example", "null", "http://localhost:3000", "http://localhost.evil.example"],
+    )
+    def test_foreign_origin_is_rejected(self, http_client, origin):
+        response = http_client.post("/api/count", json={"domain": "a"}, headers={"origin": origin})
+        assert response.status_code == 403
+        assert response.json()["error"] == "Origin not allowed"
+
+    def test_same_origin_is_accepted(self, http_client):
+        response = http_client.post(
+            "/api/count",
+            json={"domain": "github.com"},
+            headers={"host": "192.168.1.20:8080", "origin": "http://192.168.1.20:8080"},
+        )
+        assert response.status_code == 200
+
+    def test_configured_host_and_origin_from_toml(self, monkeypatch, tmp_path):
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(
+            '[security]\nallowed_hosts = ["My.Host"]\nallowed_origins = ["http://app.example/"]\n'
+        )
+        monkeypatch.setenv("CHRONICLE_CONFIG", str(config_file))
+        response = make_client().get(
+            "/health", headers={"host": "my.host:8080", "origin": "http://app.example"}
+        )
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == "http://app.example"
+
+    def test_hosts_from_environment(self, monkeypatch):
+        monkeypatch.setenv("CHRONICLE_ALLOWED_HOSTS", "a.example, b.example")
+        client = make_client()
+        assert client.get("/health", headers={"host": "b.example"}).status_code == 200
+        assert client.get("/health", headers={"host": "c.example"}).status_code == 421
+
+    def test_wildcards_do_not_disable_the_check(self, monkeypatch, caplog):
+        monkeypatch.setenv("CHRONICLE_ALLOWED_ORIGINS", "*")
+        monkeypatch.setenv("CHRONICLE_ALLOWED_HOSTS", "*")
+        with caplog.at_level(logging.WARNING):
+            client = make_client()
+        assert "Ignoring wildcard entries in security.allowed_origins" in caplog.text
+        assert "Ignoring wildcard entries in security.allowed_hosts" in caplog.text
+        origin = {"origin": "http://evil.example"}
+        assert client.get("/health", headers=origin).status_code == 403
+        assert client.get("/health", headers={"host": "evil.example"}).status_code == 421
+
+    @pytest.mark.parametrize(
+        "content_type", ["text/plain", "application/x-www-form-urlencoded", None]
+    )
+    def test_non_json_post_body_is_rejected(self, http_client, monkeypatch, content_type):
+        calls = []
+        monkeypatch.setattr(
+            HistoryService, "subscribe_history_changes", lambda **kw: calls.append(kw)
+        )
+        headers = {"content-type": content_type} if content_type else {}
+        response = http_client.post("/api/subscribe", content=b"{}", headers=headers)
+        assert response.status_code == 415
+        assert calls == []
+
+    def test_json_content_type_with_charset_is_accepted(self, http_client):
+        response = http_client.post(
+            "/api/count",
+            content=b'{"domain": "github.com"}',
+            headers={"content-type": "Application/JSON; charset=utf-8"},
+        )
+        assert response.status_code == 200
+
+    @pytest.mark.parametrize(
+        ("host", "warns"),
+        [("127.0.0.1", False), ("localhost", False), ("::1", False), ("0.0.0.0", True)],
+    )
+    def test_warns_about_non_loopback_bind(self, caplog, host, warns):
+        with caplog.at_level(logging.WARNING):
+            warn_if_exposed(host)
+        assert ("no authentication" in caplog.text) is warns
+
+
+class TestServedApplication:
+    """The application run_http_server builds."""
+
+    def test_rate_limits_and_exemptions(self, monkeypatch, mock_chrome_path):
+        served = []
+        monkeypatch.setattr(uvicorn.Server, "run", lambda self: served.append(self.config.app))
+        monkeypatch.setattr(signal, "signal", lambda *args: None)
+        run_http_server(default_browser_="firefox")
+
+        with TestClient(served[0], base_url="http://localhost") as client:
+            body = {"query": "test"}
+            statuses = [client.post("/api/delete", json=body).status_code for _ in range(10)]
+            limited = client.post("/api/delete", json=body)
+            for path in ("/health", "/ready", "/metrics", "/metrics/prometheus"):
+                assert {client.get(path).status_code for _ in range(105)} == {200}, path
+
+        assert served[0].state.default_browser == "firefox"
+        assert 429 not in statuses
+        assert limited.status_code == 429
+        assert limited.json() == {"error": "Rate limit exceeded", "detail": "10 per 1 minute"}
+
+    def test_default_browser_and_metrics_under_uvicorn(self, mock_all_browsers):
+        with live_server(create_app("firefox")) as url:
+            count = httpx.post(f"{url}/api/count", json={"domain": "moz.org"}, trust_env=False)
+            metrics = httpx.get(f"{url}/metrics", trust_env=False)
+            prometheus = httpx.get(f"{url}/metrics/prometheus", trust_env=False)
+
+        assert count.json()["browser"] == "firefox"
+        assert metrics.json()["requests_total"] == 1
+        assert "chronicle_requests_total 2\n" in prometheus.text
+
+    def test_health_is_not_blocked_by_a_slow_service_call(self, monkeypatch):
+        entered, release = threading.Event(), threading.Event()
+
+        def slow_stats(**kwargs):
+            entered.set()
+            release.wait(10)
+            return {"stats": {}}
+
+        monkeypatch.setattr(HistoryService, "get_browser_stats", slow_stats)
+        responses = []
+        with live_server(create_app()) as url:
+            worker = threading.Thread(
+                target=lambda: responses.append(
+                    httpx.post(f"{url}/api/stats", json={}, trust_env=False, timeout=20)
+                )
+            )
+            worker.start()
+            try:
+                assert entered.wait(5)
+                health = httpx.get(f"{url}/health", trust_env=False, timeout=3)
+                assert health.status_code == 200
+                assert responses == []
+            finally:
+                release.set()
+                worker.join(20)
+        assert responses[0].status_code == 200
+
+    def test_access_log_records_the_status(self, caplog):
+        client = make_client()
+        with caplog.at_level(logging.INFO, logger="chronicle_mcp.protocols.http"):
+            client.post("/api/count", json=[])
+        entries = [r.extra_data for r in caplog.records if r.message == "Request completed"]
+        assert [e["status_code"] for e in entries] == [400]
+
+    def test_latency_storage_is_bounded(self):
+        metrics = RequestMetrics()
+        for _ in range(1500):
+            metrics.increment(0.02, "search")
+        assert len(metrics.get_histogram_buckets()["search"]) == 1000
+        buckets, total, count = metrics.histogram("search")
+        assert buckets == [0, 1500, 1500, 1500, 1500]
+        assert count == 1500
+        assert total == pytest.approx(30.0)
+
+
+class TestSafetyFlags:
+    """confirm and dry_run must be real booleans."""
+
+    CASES = [
+        ("/api/delete", "delete_history", "confirm", {"query": "x"}, False),
+        ("/api/delete-duplicates", "delete_duplicates", "confirm", {}, False),
+        (
+            "/api/sync",
+            "sync_history",
+            "dry_run",
+            {"source_browser": "chrome", "target_browser": "edge"},
+            True,
+        ),
+    ]
+
+    @pytest.mark.parametrize(("path", "method", "flag", "body", "default"), CASES)
+    def test_flag_validation(self, http_client, monkeypatch, path, method, flag, body, default):
+        calls = []
+
+        def fake(**kwargs):
+            calls.append(kwargs)
+            raise UnsupportedOperationError("stop")
+
+        monkeypatch.setattr(HistoryService, method, fake)
+
+        for bad in (None, "false", 0):
+            response = http_client.post(path, json={**body, flag: bad})
+            assert response.status_code == 400
+            assert response.json()["error"] == f"{flag} must be true or false"
+        assert calls == []
+
+        assert http_client.post(path, json=body).status_code == 501
+        assert calls[0][flag] is default
+
+
+class TestErrorMapping:
+    """One mapping from exceptions to status codes."""
+
+    @pytest.mark.parametrize(
+        ("error", "status"),
+        [
+            (ValidationError("bad"), 400),
+            (InvalidDateRangeError("b", "a", "reversed"), 400),
+            (BrowserNotFoundError("chrome"), 404),
+            (BrowserPathNotFoundError("chrome", "/nowhere"), 404),
+            (PermissionDeniedError("chrome", "/nowhere"), 403),
+            (DatabaseLockedError("chrome"), 423),
+            (UnsupportedOperationError("no"), 501),
+            (DatabaseError("broken"), 500),
+            (ValueError("internal"), 500),
+        ],
+    )
+    def test_status_codes(self, http_client, monkeypatch, error, status):
+        def fail(**kwargs):
+            raise error
+
+        monkeypatch.setattr(HistoryService, "get_browser_stats", fail)
+        assert http_client.post("/api/stats", json={}).status_code == status
+
+    @pytest.mark.parametrize(
+        "path",
+        ["/api/search", "/api/stats", "/api/export", "/api/subscribe", "/api/insights"],
+    )
+    @pytest.mark.parametrize(
+        ("content", "status"),
+        [(b"[1]", 400), (b"null", 400), (b'"x"', 400), (b"{oops", 422), (b'{"a": "\xff"}', 422)],
+    )
+    def test_bad_bodies(self, http_client, path, content, status):
+        response = http_client.post(
+            path, content=content, headers={"content-type": "application/json"}
+        )
+        assert response.status_code == status
+
+    @pytest.mark.parametrize("path", ["/api/unsubscribe", "/api/subscription-status"])
+    def test_unknown_subscription(self, http_client, path):
+        response = http_client.post(path, json={"subscription_id": "missing"})
+        assert response.status_code == 404
+        assert response.json()["error"] == "Subscription not found"
+
+
+class TestFormatParameter:
+    """`format` and `format_type` are both accepted, in any case."""
+
+    @pytest.mark.parametrize("body", [{"format": "JSON"}, {"format_type": "Json"}])
+    @pytest.mark.parametrize(
+        ("path", "method", "key"),
+        [
+            ("/api/search", "search_history", "results"),
+            ("/api/recent", "get_recent_history", "results"),
+            ("/api/bookmarks/query", "get_bookmarks", "bookmarks"),
+            ("/api/downloads/query", "get_downloads", "downloads"),
+        ],
+    )
+    def test_format_aliases(self, http_client, monkeypatch, path, method, key, body):
+        seen = []
+
+        def fake(**kwargs):
+            seen.append(kwargs["format_type"])
+            return {"results": [], "count": 0, "browser": "chrome", "message": "text"}
+
+        monkeypatch.setattr(HistoryService, method, fake)
+        response = http_client.post(path, json={"query": "x", **body})
+        assert seen == ["json"]
+        assert response.json()[key] == []
+
+    def test_spec_documents_format(self, http_client):
+        paths = http_client.get("/api-docs/openapi.json").json()["paths"]
+        for path in ("/api/search", "/api/recent", "/api/bookmarks/query", "/api/downloads/query"):
+            schema = paths[path]["post"]["requestBody"]["content"]["application/json"]["schema"]
+            assert schema["properties"]["format"]["enum"] == ["json", "markdown"], path
+            assert "format_type" not in json.dumps(list(schema["properties"])), path
