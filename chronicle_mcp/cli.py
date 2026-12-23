@@ -2,13 +2,18 @@
 
 import logging
 import os
+import socket
+import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import click
 
-from chronicle_mcp.config import get_version
+from chronicle_mcp.config import apply_env_overrides, get_version, load_config
+from chronicle_mcp.core.exceptions import ValidationError
+from chronicle_mcp.core.validation import validate_browser
 from chronicle_mcp.paths import get_available_browsers
 
 
@@ -23,6 +28,148 @@ def ensure_logging() -> None:
 
 
 logger = logging.getLogger(__name__)
+
+# Set for the process spawned by `http --daemon`, whose PID is already in the PID file
+_DAEMON_CHILD_ENV = "_CHRONICLE_DAEMON_CHILD"
+DAEMON_START_TIMEOUT = 10.0
+
+
+def _read_pid(pid_file: Path) -> int | None:
+    """Return the PID stored in the file, or None if it is missing or corrupt."""
+    try:
+        pid = int(pid_file.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    return pid if 0 < pid < 2**32 else None
+
+
+def _pid_alive(pid: int) -> bool:
+    """Check whether a process exists, without signalling it."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        synchronize = 0x00100000
+        wait_timeout = 0x102
+        error_access_denied = 5
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+        handle = kernel32.OpenProcess(synchronize, False, pid)
+        if not handle:
+            return ctypes.get_last_error() == error_access_denied
+        try:
+            return bool(kernel32.WaitForSingleObject(handle, 0) == wait_timeout)
+        finally:
+            kernel32.CloseHandle(handle)
+    else:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except (OSError, OverflowError):
+            return False
+        return True
+
+
+def _open_private(path: Path) -> int:
+    """Open a file for writing, readable by the owner only, refusing symlinks on POSIX."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    if sys.platform != "win32":
+        try:
+            # The mode above is ignored for a file that already exists
+            os.fchmod(fd, 0o600)
+        except OSError:
+            os.close(fd)
+            raise
+    return fd
+
+
+def _port_open(host: str, port: int) -> bool:
+    target = {"0.0.0.0": "127.0.0.1", "": "127.0.0.1", "::": "::1"}.get(host, host)
+    try:
+        with socket.create_connection((target, port), timeout=0.2):
+            return True
+    except OSError:
+        return False
+
+
+def _start_daemon(host: str, port: int, browser: str, pid_file: Path, log_file: Path) -> None:
+    cmd = [
+        sys.executable,
+        "-m",
+        "chronicle_mcp",
+        "http",
+        "--host",
+        host,
+        "--port",
+        str(port),
+        "--browser",
+        browser,
+        "--foreground",
+    ]
+    env = {**os.environ, _DAEMON_CHILD_ENV: "1"}
+
+    if _port_open(host, port):
+        click.echo(f"Port {port} is already in use", err=True)
+        sys.exit(1)
+
+    try:
+        with os.fdopen(_open_private(log_file), "w") as log:
+            if sys.platform == "win32":
+                proc = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=log,
+                    env=env,
+                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW,
+                )
+            else:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=log,
+                    env=env,
+                    start_new_session=True,
+                )
+        with os.fdopen(_open_private(pid_file), "w") as f:
+            f.write(str(proc.pid))
+    except OSError as e:
+        click.echo(f"Failed to start server in background: {e}", err=True)
+        sys.exit(1)
+
+    deadline = time.monotonic() + DAEMON_START_TIMEOUT
+    while proc.poll() is None and time.monotonic() < deadline:
+        if _port_open(host, port):
+            break
+        time.sleep(0.1)
+
+    if proc.poll() is not None:
+        pid_file.unlink(missing_ok=True)
+        click.echo(f"Server failed to start (see log file: {log_file})", err=True)
+        sys.exit(1)
+
+    click.echo(f"Server started in background (PID file: {pid_file})")
+
+
+def _resolve_browser(browser: str | None) -> str:
+    """Pick the default browser: option or environment, then config file, then chrome."""
+    name = browser or apply_env_overrides(load_config()).default_browser or "chrome"
+    try:
+        return validate_browser(name)
+    except ValidationError as e:
+        raise click.BadParameter(e.message, param_hint="--browser") from e
 
 
 @click.group()
@@ -64,26 +211,29 @@ def version_command(ctx: click.Context) -> None:
 @click.option(  # type: ignore[untyped-decorator]
     "--host",
     default="127.0.0.1",
+    envvar="CHRONICLE_HOST",
     help="Host to bind to (only for SSE mode)",
 )
 @click.option(  # type: ignore[untyped-decorator]
     "--port",
     type=int,
     default=8080,
+    envvar="CHRONICLE_PORT",
     help="Port to bind to (only for SSE mode)",
 )
 @click.pass_context  # type: ignore[untyped-decorator]
 def mcp_command(ctx: click.Context, sse: bool, host: str, port: int) -> None:
     """Run the MCP server for AI assistants."""
+    # stdout carries the JSON-RPC stream in stdio mode, so messages go to stderr
     if sse:
-        from chronicle_mcp.protocols.http import run_http_server
+        from chronicle_mcp.protocols.http import run_mcp_sse_server
 
-        click.echo(f"Starting ChronicleMCP MCP server (SSE) on {host}:{port}...")
-        run_http_server(host=host, port=port)
+        click.echo(f"Starting ChronicleMCP MCP server (SSE) on {host}:{port}...", err=True)
+        run_mcp_sse_server(host=host, port=port)
     else:
         from chronicle_mcp.protocols.mcp import mcp
 
-        click.echo("Starting ChronicleMCP MCP server (stdio)...")
+        click.echo("Starting ChronicleMCP MCP server (stdio)...", err=True)
         mcp.run()
 
 
@@ -91,18 +241,21 @@ def mcp_command(ctx: click.Context, sse: bool, host: str, port: int) -> None:
 @click.option(  # type: ignore[untyped-decorator]
     "--host",
     default="127.0.0.1",
+    envvar="CHRONICLE_HOST",
     help="Host to bind HTTP server to",
 )
 @click.option(  # type: ignore[untyped-decorator]
     "--port",
     type=int,
     default=8080,
+    envvar="CHRONICLE_PORT",
     help="Port to bind HTTP server to",
 )
 @click.option(  # type: ignore[untyped-decorator]
     "--browser",
-    default="chrome",
-    help="Default browser to use",
+    default=None,
+    envvar="CHRONICLE_BROWSER",
+    help="Default browser to use [default: config file, then chrome]",
 )
 @click.option(  # type: ignore[untyped-decorator]
     "--foreground/--daemon",
@@ -114,44 +267,26 @@ def http_command(
     ctx: click.Context,
     host: str,
     port: int,
-    browser: str,
+    browser: str | None,
     foreground: bool,
 ) -> None:
     """Run the HTTP REST API server."""
     from chronicle_mcp.protocols.http import run_http_server
 
+    browser = _resolve_browser(browser)
     pid_file = Path(tempfile.gettempdir()) / f"chronicle-mcp-{port}.pid"
     log_file = Path(tempfile.gettempdir()) / f"chronicle-mcp-{port}.log"
 
-    if pid_file.exists():
-        old_pid = pid_file.read_text().strip()
-        try:
-            os.kill(int(old_pid), 0)
+    # The daemon child must not mistake its own PID file for another server
+    if os.environ.pop(_DAEMON_CHILD_ENV, None) is None and pid_file.exists():
+        old_pid = _read_pid(pid_file)
+        if old_pid is not None and _pid_alive(old_pid):
             click.echo(f"Server already running with PID {old_pid}", err=True)
             sys.exit(1)
-        except OSError:
-            pid_file.unlink()
+        pid_file.unlink(missing_ok=True)
 
     if not foreground:
-        import subprocess
-
-        cmd = [
-            sys.executable,
-            "-m",
-            "chronicle_mcp",
-            "http",
-            "--host",
-            host,
-            "--port",
-            str(port),
-            "--browser",
-            browser,
-            "--foreground",
-        ]
-        with open(log_file, "w") as f:
-            proc = subprocess.Popen(cmd, stdout=f, stderr=f)
-        pid_file.write_text(str(proc.pid))
-        click.echo(f"Server started in background (PID file: {pid_file})")
+        _start_daemon(host, port, browser, pid_file, log_file)
         return
 
     click.echo(f"Starting ChronicleMCP HTTP server on {host}:{port}")
@@ -163,6 +298,7 @@ def http_command(
     "--port",
     type=int,
     default=8080,
+    envvar="CHRONICLE_PORT",
     help="Port to check",
 )
 @click.pass_context  # type: ignore[untyped-decorator]
@@ -174,11 +310,12 @@ def status_command(ctx: click.Context, port: int) -> None:
         click.echo(f"ChronicleMCP is NOT running (no PID file at {pid_file})")
         return
 
-    pid = pid_file.read_text().strip()
-    try:
-        os.kill(int(pid), 0)
+    pid = _read_pid(pid_file)
+    if pid is None:
+        click.echo(f"ChronicleMCP is NOT running (unreadable PID file at {pid_file})")
+    elif _pid_alive(pid):
         click.echo(f"ChronicleMCP is running (PID: {pid})")
-    except OSError:
+    else:
         click.echo(f"ChronicleMCP is NOT running (stale PID file, PID: {pid})")
 
 
@@ -187,6 +324,7 @@ def status_command(ctx: click.Context, port: int) -> None:
     "--port",
     type=int,
     default=8080,
+    envvar="CHRONICLE_PORT",
     help="Port to get logs from",
 )
 @click.option(  # type: ignore[untyped-decorator]

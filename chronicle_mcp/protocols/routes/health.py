@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
@@ -7,9 +8,10 @@ from starlette.routing import Route
 from chronicle_mcp.config import get_version
 from chronicle_mcp.core import HistoryService
 
-from ._shared import get_metrics
+from ._shared import LATENCY_BUCKETS, get_metrics, limiter
 
 
+@limiter.exempt
 async def health_check(request: Request) -> JSONResponse:
     return JSONResponse(
         {
@@ -21,9 +23,10 @@ async def health_check(request: Request) -> JSONResponse:
     )
 
 
+@limiter.exempt
 async def ready_check(request: Request) -> JSONResponse:
     try:
-        result = HistoryService.list_available_browsers()
+        result = await run_in_threadpool(HistoryService.list_available_browsers)
         browsers = result["browsers"]
         return JSONResponse(
             {
@@ -45,12 +48,14 @@ async def ready_check(request: Request) -> JSONResponse:
         )
 
 
+@limiter.exempt
 async def metrics_check(request: Request) -> JSONResponse:
-    metrics = get_metrics()
+    metrics = get_metrics(request)
     count = metrics.request_count
     total_latency = metrics.total_latency
     uptime = metrics.uptime
     avg_latency = total_latency / count if count > 0 else 0
+    browsers = await run_in_threadpool(HistoryService.list_available_browsers)
 
     return JSONResponse(
         {
@@ -58,34 +63,35 @@ async def metrics_check(request: Request) -> JSONResponse:
             "requests_total": count,
             "requests_per_second": count / uptime if uptime > 0 else 0,
             "average_latency_seconds": avg_latency,
-            "browsers_available": len(HistoryService.list_available_browsers()["browsers"]),
+            "browsers_available": len(browsers["browsers"]),
         }
     )
 
 
+@limiter.exempt
 async def prometheus_metrics(request: Request) -> Response:
-    metrics = get_metrics()
+    metrics = get_metrics(request)
     count = metrics.request_count
     total_latency = metrics.total_latency
     uptime = metrics.uptime
     avg_latency = total_latency / count if count > 0 else 0
 
     try:
-        browsers_count = len(HistoryService.list_available_browsers()["browsers"])
+        browsers = await run_in_threadpool(HistoryService.list_available_browsers)
+        browsers_count = len(browsers["browsers"])
     except Exception:
         browsers_count = 0
 
-    histogram_buckets = metrics.get_histogram_buckets()
-
-    def calculate_percentile(values: list[float], percentile: float) -> float:
-        if not values:
-            return 0.0
-        sorted_vals = sorted(values)
-        idx = int(len(sorted_vals) * percentile / 100.0)
-        return sorted_vals[min(idx, len(sorted_vals) - 1)]
-
-    search_latencies = histogram_buckets.get("search", [])
-    recent_latencies = histogram_buckets.get("recent", [])
+    def histogram_lines(operation: str) -> str:
+        bucket_counts, latency_sum, total = metrics.histogram(operation)
+        name = f"chronicle_{operation}_latency_seconds"
+        lines = [
+            f'{name}_bucket{{le="{bound}"}} {n}' for bound, n in zip(LATENCY_BUCKETS, bucket_counts)
+        ]
+        lines.append(f'{name}_bucket{{le="+Inf"}} {total}')
+        lines.append(f"{name}_sum {latency_sum:.4f}")
+        lines.append(f"{name}_count {total}")
+        return "\n".join(lines)
 
     metrics_output = f"""# HELP chronicle_uptime_seconds Server uptime in seconds
 # TYPE chronicle_uptime_seconds gauge
@@ -109,25 +115,11 @@ chronicle_browsers_available {browsers_count}
 
 # HELP chronicle_search_latency_seconds Search operation latency
 # TYPE chronicle_search_latency_seconds histogram
-chronicle_search_latency_seconds_bucket{{le="0.01"}} {sum(1 for v in search_latencies if v <= 0.01)}
-chronicle_search_latency_seconds_bucket{{le="0.05"}} {sum(1 for v in search_latencies if v <= 0.05)}
-chronicle_search_latency_seconds_bucket{{le="0.1"}} {sum(1 for v in search_latencies if v <= 0.1)}
-chronicle_search_latency_seconds_bucket{{le="0.5"}} {sum(1 for v in search_latencies if v <= 0.5)}
-chronicle_search_latency_seconds_bucket{{le="1.0"}} {sum(1 for v in search_latencies if v <= 1.0)}
-chronicle_search_latency_seconds_bucket{{le="+Inf"}} {len(search_latencies)}
-chronicle_search_latency_seconds_sum {sum(search_latencies):.4f}
-chronicle_search_latency_seconds_count {len(search_latencies)}
+{histogram_lines("search")}
 
 # HELP chronicle_recent_latency_seconds Recent history operation latency
 # TYPE chronicle_recent_latency_seconds histogram
-chronicle_recent_latency_seconds_bucket{{le="0.01"}} {sum(1 for v in recent_latencies if v <= 0.01)}
-chronicle_recent_latency_seconds_bucket{{le="0.05"}} {sum(1 for v in recent_latencies if v <= 0.05)}
-chronicle_recent_latency_seconds_bucket{{le="0.1"}} {sum(1 for v in recent_latencies if v <= 0.1)}
-chronicle_recent_latency_seconds_bucket{{le="0.5"}} {sum(1 for v in recent_latencies if v <= 0.5)}
-chronicle_recent_latency_seconds_bucket{{le="1.0"}} {sum(1 for v in recent_latencies if v <= 1.0)}
-chronicle_recent_latency_seconds_bucket{{le="+Inf"}} {len(recent_latencies)}
-chronicle_recent_latency_seconds_sum {sum(recent_latencies):.4f}
-chronicle_recent_latency_seconds_count {len(recent_latencies)}
+{histogram_lines("recent")}
 """
     return Response(content=metrics_output, media_type="text/plain")
 
@@ -217,9 +209,11 @@ async def openapi_spec(request: Request) -> JSONResponse:
                                         "query": {"type": "string"},
                                         "limit": {"type": "integer", "default": 20},
                                         "browser": {"type": "string"},
-                                        "format_type": {
+                                        "format": {
                                             "type": "string",
-                                            "enum": ["json", "markdown", "csv"],
+                                            "enum": ["json", "markdown"],
+                                            "default": "markdown",
+                                            "description": "format_type is accepted as an alias",
                                         },
                                     },
                                 }
@@ -241,7 +235,12 @@ async def openapi_spec(request: Request) -> JSONResponse:
                                         "hours": {"type": "integer", "default": 24},
                                         "limit": {"type": "integer", "default": 20},
                                         "browser": {"type": "string"},
-                                        "format_type": {"type": "string"},
+                                        "format": {
+                                            "type": "string",
+                                            "enum": ["json", "markdown"],
+                                            "default": "markdown",
+                                            "description": "format_type is accepted as an alias",
+                                        },
                                     },
                                 }
                             }
@@ -281,7 +280,6 @@ async def openapi_spec(request: Request) -> JSONResponse:
                                     "properties": {
                                         "limit": {"type": "integer", "default": 10},
                                         "browser": {"type": "string"},
-                                        "format_type": {"type": "string"},
                                     },
                                 }
                             }
@@ -301,7 +299,6 @@ async def openapi_spec(request: Request) -> JSONResponse:
                                     "properties": {
                                         "limit": {"type": "integer", "default": 10},
                                         "browser": {"type": "string"},
-                                        "format_type": {"type": "string"},
                                     },
                                 }
                             }
@@ -328,7 +325,12 @@ async def openapi_spec(request: Request) -> JSONResponse:
                                         "query": {"type": "string"},
                                         "limit": {"type": "integer", "default": 20},
                                         "browser": {"type": "string"},
-                                        "format_type": {"type": "string"},
+                                        "format": {
+                                            "type": "string",
+                                            "enum": ["json", "markdown"],
+                                            "default": "markdown",
+                                            "description": "format_type is accepted as an alias",
+                                        },
                                     },
                                 }
                             }
@@ -355,7 +357,12 @@ async def openapi_spec(request: Request) -> JSONResponse:
                                         "query": {"type": "string"},
                                         "limit": {"type": "integer", "default": 20},
                                         "browser": {"type": "string"},
-                                        "format_type": {"type": "string"},
+                                        "format": {
+                                            "type": "string",
+                                            "enum": ["json", "markdown"],
+                                            "default": "markdown",
+                                            "description": "format_type is accepted as an alias",
+                                        },
                                     },
                                 }
                             }

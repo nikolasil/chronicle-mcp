@@ -6,7 +6,7 @@ These tests start an actual HTTP server and test all endpoints.
 import pytest
 from starlette.testclient import TestClient
 
-from chronicle_mcp.protocols.http import app
+from chronicle_mcp.protocols.http import app, create_app
 
 
 class TestHTTPServerIntegration:
@@ -15,7 +15,7 @@ class TestHTTPServerIntegration:
     @pytest.fixture(autouse=True)
     def setup_server(self, mock_chrome_path):
         """Set up test client for each test."""
-        self.client = TestClient(app)
+        self.client = TestClient(app, base_url="http://localhost")
         yield
 
     def test_health_endpoint(self):
@@ -210,7 +210,7 @@ class TestHTTPServerErrorHandling:
     @pytest.fixture(autouse=True)
     def setup_server(self, mock_chrome_path):
         """Set up test client for each test."""
-        self.client = TestClient(app)
+        self.client = TestClient(app, base_url="http://localhost")
         yield
 
     def test_database_not_found(self):
@@ -263,27 +263,25 @@ class TestHTTPServerErrorHandling:
 class TestHTTPServerCORS:
     """Tests for CORS configuration."""
 
-    @pytest.fixture(autouse=True)
-    def setup_server(self, mock_chrome_path):
-        """Set up test client for each test."""
-        self.client = TestClient(app)
-        yield
+    def test_unconfigured_cross_origin_is_rejected(self, mock_chrome_path):
+        client = TestClient(app, base_url="http://localhost")
+        response = client.get("/health", headers={"origin": "http://localhost:3000"})
+        assert response.status_code == 403
+        assert response.json()["error"] == "Origin not allowed"
 
-    def test_cors_preflight(self):
-        """Test CORS preflight request."""
-        response = self.client.options(
+    def test_configured_origin_gets_cors_headers(self, mock_chrome_path, monkeypatch):
+        monkeypatch.setenv("CHRONICLE_ALLOWED_ORIGINS", "http://localhost:3000")
+        client = TestClient(create_app(), base_url="http://localhost")
+
+        preflight = client.options(
             "/api/search",
             headers={
                 "origin": "http://localhost:3000",
                 "access-control-request-method": "POST",
             },
         )
-        assert response.status_code in (200, 204, 400)
+        response = client.get("/health", headers={"origin": "http://localhost:3000"})
 
-    def test_cors_headers(self):
-        """Test CORS headers in response."""
-        response = self.client.get(
-            "/health",
-            headers={"origin": "http://localhost:3000"},
-        )
+        assert preflight.status_code == 200
         assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
