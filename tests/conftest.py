@@ -320,8 +320,8 @@ def sample_firefox_db(temp_dir):
     """)
 
     firefox_data = [
-        ("https://firefox.com/", "Firefox Browser", 15, 1700000000000),
-        ("https://moz.org/", "Mozilla", 5, 1699900000000),
+        ("https://firefox.com/", "Firefox Browser", 15, 1700000000000000),
+        ("https://moz.org/", "Mozilla", 5, 1699900000000000),
     ]
 
     cursor.executemany(

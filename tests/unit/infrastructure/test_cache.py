@@ -4,6 +4,7 @@ This module tests the QueryCache class and cached_query decorator.
 """
 
 import asyncio
+import threading
 import time
 
 import pytest
@@ -350,3 +351,34 @@ class TestCacheLogging:
         cache.invalidate("search")
         assert "Invalidated" in caplog.text
         assert "search" in caplog.text
+
+
+class TestCacheTTLUnitsAndLocking:
+    """TTL is in seconds and access is guarded by a lock."""
+
+    def test_entry_expires_after_ttl_seconds(self):
+        cache = QueryCache(ttl_seconds=1)
+        assert cache.cache.ttl == 1
+        cache.set("search", {"query": "a"}, "result")
+        time.sleep(1.1)
+        assert cache.get("search", {"query": "a"}) is None
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda c: c.get("search", {}),
+            lambda c: c.set("search", {}, 1),
+            lambda c: c.invalidate(),
+            lambda c: c.get_stats(),
+        ],
+        ids=["get", "set", "invalidate", "stats"],
+    )
+    def test_access_waits_for_lock(self, call):
+        cache = QueryCache()
+        thread = threading.Thread(target=call, args=(cache,))
+        with cache._lock:
+            thread.start()
+            thread.join(0.2)
+            assert thread.is_alive()
+        thread.join(5)
+        assert not thread.is_alive()

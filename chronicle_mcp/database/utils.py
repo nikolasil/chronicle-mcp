@@ -1,12 +1,30 @@
 """Utility functions for database operations."""
 
+import re
 from difflib import SequenceMatcher
 from urllib.parse import unquote, urlparse
 
 
 def sanitize_url(url: str) -> str:
-    """Removes sensitive query parameters from URLs."""
-    parsed = urlparse(url)
+    """Removes sensitive parameters from a URL's query string and fragment."""
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        # Unparseable: drop everything that could carry a credential.
+        return re.split(r"[?#]", url)[0]
+
+    safe_query = _strip_sensitive_params(parsed.query)
+
+    fragment = parsed.fragment
+    # Only "k=v&..." fragments (e.g. OAuth implicit flow), not anchors or "/routes".
+    if re.match(r"[^=&/?!]+=", fragment):
+        fragment = _strip_sensitive_params(fragment)
+
+    reconstructed = parsed._replace(query=safe_query, fragment=fragment)
+    return reconstructed.geturl()
+
+
+def _strip_sensitive_params(params: str) -> str:
     sensitive_params = {
         "token",
         "session",
@@ -28,19 +46,27 @@ def sanitize_url(url: str) -> str:
         "nonce",
         "salt",
         "hash",
+        "refresh_token",
+        "id_token",
+        "client_secret",
+        "code",
+        "sig",
+        "signature",
+        "x-amz-signature",
+        "x-amz-credential",
+        "x-amz-security-token",
+        "x-goog-signature",
     }
 
     query_parts = []
-    for part in parsed.query.split("&"):
+    for part in params.split("&"):
         param = part.split("=")[0] if "=" in part else part
         decoded_param = unquote(param)
         param_name = decoded_param.split("=")[0].lower()
         if param_name not in sensitive_params:
             query_parts.append(part)
 
-    safe_query = "&".join(query_parts)
-    reconstructed = parsed._replace(query=safe_query)
-    return reconstructed.geturl()
+    return "&".join(query_parts)
 
 
 def fuzzy_match_score(s1: str, s2: str) -> float:

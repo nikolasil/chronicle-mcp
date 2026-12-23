@@ -20,29 +20,39 @@ BROWSER_PATHS: dict[str, dict[str, str]] = {
         "Linux": "~/.config/microsoft-edge/Default/History",
     },
     "firefox": {
-        "Windows": r"%AppData%\Mozilla\Firefox\Profiles\*.default\places.sqlite",
-        "Darwin": "~/Library/Mozilla/Firefox/Profiles/*.default/places.sqlite",
-        "Linux": "~/.mozilla/firefox/*.default/places.sqlite",
+        "Windows": r"%AppData%\Mozilla\Firefox\Profiles\*.default*\places.sqlite",
+        "Darwin": "~/Library/Application Support/Firefox/Profiles/*.default*/places.sqlite",
+        "Linux": "~/.mozilla/firefox/*.default*/places.sqlite",
     },
     "brave": {
-        "Windows": r"%LocalAppData%\BraveSoftware\Brave-Default\History",
-        "Darwin": "~/Library/Application Support/BraveSoftware/Brave-Default/History",
-        "Linux": "~/.config/BraveSoftware/Brave-Default/History",
+        "Windows": r"%LocalAppData%\BraveSoftware\Brave-Browser\User Data\Default\History",
+        "Darwin": "~/Library/Application Support/BraveSoftware/Brave-Browser/Default/History",
+        "Linux": "~/.config/BraveSoftware/Brave-Browser/Default/History",
     },
     "safari": {
         "Darwin": "~/Library/Safari/History.db",
         "Windows": r"%LocalAppData%\Apple\Safari\User Data\Default\History.db",
     },
     "vivaldi": {
-        "Windows": r"%LocalAppData%\Vivaldi\Default\History",
+        "Windows": r"%LocalAppData%\Vivaldi\User Data\Default\History",
         "Darwin": "~/Library/Application Support/Vivaldi/Default/History",
         "Linux": "~/.config/vivaldi/Default/History",
     },
     "opera": {
-        "Windows": r"%AppData%\Opera Software\Opera Stable\History",
+        "Windows": r"%AppData%\Opera Software\Opera Stable\Default\History",
         "Darwin": "~/Library/Application Support/com.operasoftware.Opera/History",
         "Linux": "~/.config/opera/History",
     },
+}
+
+# Older locations, tried when the current one does not exist. Keyed by the current pattern.
+_FALLBACK_PATHS: dict[str, str] = {
+    r"%AppData%\Opera Software\Opera Stable\Default\History": (
+        r"%AppData%\Opera Software\Opera Stable\History"
+    ),
+    r"%AppData%\Opera Software\Opera Stable\Default\Bookmarks": (
+        r"%AppData%\Opera Software\Opera Stable\Bookmarks"
+    ),
 }
 
 BROWSER_SCHEMAS: dict[str, str] = {
@@ -67,26 +77,26 @@ BOOKMARK_PATHS: dict[str, dict[str, str]] = {
         "Linux": "~/.config/microsoft-edge/Default/Bookmarks",
     },
     "firefox": {
-        "Windows": r"%AppData%\Mozilla\Firefox\Profiles\*.default\places.sqlite",
-        "Darwin": "~/Library/Mozilla/Firefox/Profiles/*.default/places.sqlite",
-        "Linux": "~/.mozilla/firefox/*.default/places.sqlite",
+        "Windows": r"%AppData%\Mozilla\Firefox\Profiles\*.default*\places.sqlite",
+        "Darwin": "~/Library/Application Support/Firefox/Profiles/*.default*/places.sqlite",
+        "Linux": "~/.mozilla/firefox/*.default*/places.sqlite",
     },
     "brave": {
-        "Windows": r"%LocalAppData%\BraveSoftware\Brave-Default\Bookmarks",
-        "Darwin": "~/Library/Application Support/BraveSoftware/Brave-Default/Bookmarks",
-        "Linux": "~/.config/BraveSoftware/Brave-Default/Bookmarks",
+        "Windows": r"%LocalAppData%\BraveSoftware\Brave-Browser\User Data\Default\Bookmarks",
+        "Darwin": "~/Library/Application Support/BraveSoftware/Brave-Browser/Default/Bookmarks",
+        "Linux": "~/.config/BraveSoftware/Brave-Browser/Default/Bookmarks",
     },
     "safari": {
         "Darwin": "~/Library/Safari/Bookmarks.plist",
         "Windows": r"%LocalAppData%\Apple\Safari\User Data\Default\Bookmarks.plist",
     },
     "vivaldi": {
-        "Windows": r"%LocalAppData%\Vivaldi\Default\Bookmarks",
+        "Windows": r"%LocalAppData%\Vivaldi\User Data\Default\Bookmarks",
         "Darwin": "~/Library/Application Support/Vivaldi/Default/Bookmarks",
         "Linux": "~/.config/vivaldi/Default/Bookmarks",
     },
     "opera": {
-        "Windows": r"%AppData%\Opera Software\Opera Stable\Bookmarks",
+        "Windows": r"%AppData%\Opera Software\Opera Stable\Default\Bookmarks",
         "Darwin": "~/Library/Application Support/com.operasoftware.Opera/Bookmarks",
         "Linux": "~/.config/opera/Bookmarks",
     },
@@ -104,26 +114,26 @@ DOWNLOAD_PATHS: dict[str, dict[str, str]] = {
         "Linux": "~/.config/microsoft-edge/Default/History",
     },
     "firefox": {
-        "Windows": r"%AppData%\Mozilla\Firefox\Profiles\*.default\places.sqlite",
-        "Darwin": "~/Library/Mozilla/Firefox/Profiles/*.default/places.sqlite",
-        "Linux": "~/.mozilla/firefox/*.default/places.sqlite",
+        "Windows": r"%AppData%\Mozilla\Firefox\Profiles\*.default*\places.sqlite",
+        "Darwin": "~/Library/Application Support/Firefox/Profiles/*.default*/places.sqlite",
+        "Linux": "~/.mozilla/firefox/*.default*/places.sqlite",
     },
     "brave": {
-        "Windows": r"%LocalAppData%\BraveSoftware\Brave-Default\History",
-        "Darwin": "~/Library/Application Support/BraveSoftware/Brave-Default/History",
-        "Linux": "~/.config/BraveSoftware/Brave-Default/History",
+        "Windows": r"%LocalAppData%\BraveSoftware\Brave-Browser\User Data\Default\History",
+        "Darwin": "~/Library/Application Support/BraveSoftware/Brave-Browser/Default/History",
+        "Linux": "~/.config/BraveSoftware/Brave-Browser/Default/History",
     },
     "safari": {
         "Darwin": "~/Library/Safari/History.db",
         "Windows": r"%LocalAppData%\Apple\Safari\User Data\Default\History.db",
     },
     "vivaldi": {
-        "Windows": r"%LocalAppData%\Vivaldi\Default\History",
+        "Windows": r"%LocalAppData%\Vivaldi\User Data\Default\History",
         "Darwin": "~/Library/Application Support/Vivaldi/Default/History",
         "Linux": "~/.config/vivaldi/Default/History",
     },
     "opera": {
-        "Windows": r"%AppData%\Opera Software\Opera Stable\History",
+        "Windows": r"%AppData%\Opera Software\Opera Stable\Default\History",
         "Darwin": "~/Library/Application Support/com.operasoftware.Opera/History",
         "Linux": "~/.config/opera/History",
     },
@@ -154,9 +164,33 @@ def expand_path(path: str) -> str:
 
 
 def find_glob_path(pattern: str) -> str | None:
-    """Finds a file matching the glob pattern, returns first match or None."""
-    matches = glob.glob(expand_path(pattern))
-    return matches[0] if matches else None
+    """Finds the most recently modified file matching the glob pattern, or None."""
+    newest: str | None = None
+    newest_mtime = 0.0
+    for match in glob.glob(expand_path(pattern)):
+        try:
+            mtime = os.path.getmtime(match)
+        except OSError:
+            continue
+        if newest is None or mtime > newest_mtime:
+            newest, newest_mtime = match, mtime
+    return newest
+
+
+def _resolve_path(pattern: str) -> str | None:
+    """Returns the existing file for a path pattern or its fallback, or None."""
+    for candidate in (pattern, _FALLBACK_PATHS.get(pattern)):
+        if candidate is None:
+            continue
+        if "*" in candidate:
+            found = find_glob_path(candidate)
+            if found:
+                return found
+        else:
+            expanded = expand_path(candidate)
+            if os.path.exists(expanded):
+                return expanded
+    return None
 
 
 def get_browser_path(browser: str) -> str | None:
@@ -180,11 +214,7 @@ def get_browser_path(browser: str) -> str | None:
     if not path_pattern:
         return None
 
-    if "*" in path_pattern:
-        return find_glob_path(path_pattern)
-    else:
-        expanded = expand_path(path_pattern)
-        return expanded if os.path.exists(expanded) else None
+    return _resolve_path(path_pattern)
 
 
 def get_available_browsers() -> list[str]:
@@ -231,11 +261,7 @@ def get_bookmark_path(browser: str) -> str | None:
     if not path_pattern:
         return None
 
-    if "*" in path_pattern:
-        return find_glob_path(path_pattern)
-    else:
-        expanded = expand_path(path_pattern)
-        return expanded if os.path.exists(expanded) else None
+    return _resolve_path(path_pattern)
 
 
 def get_available_bookmarks() -> list[str]:
@@ -270,11 +296,7 @@ def get_download_path(browser: str) -> str | None:
     if not path_pattern:
         return None
 
-    if "*" in path_pattern:
-        return find_glob_path(path_pattern)
-    else:
-        expanded = expand_path(path_pattern)
-        return expanded if os.path.exists(expanded) else None
+    return _resolve_path(path_pattern)
 
 
 def get_available_downloads() -> list[str]:

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import threading
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
@@ -13,7 +14,9 @@ logger = logging.getLogger(__name__)
 class QueryCache:
     def __init__(self, ttl_seconds: int = 300, max_size: int = 1000):
         self.ttl = timedelta(seconds=ttl_seconds)
-        self.cache: TTLCache[str, dict[str, Any]] = TTLCache(max_size, ttl_seconds * 1000)
+        self.cache: TTLCache[str, dict[str, Any]] = TTLCache(max_size, ttl_seconds)
+        # TTLCache is not thread safe.
+        self._lock = threading.RLock()
 
     def _make_key(self, query_type: str, params: dict[str, Any]) -> str:
         """Create a cache key from query type and parameters."""
@@ -24,37 +27,43 @@ class QueryCache:
     def get(self, query_type: str, params: dict[str, Any]) -> Any | None:
         """Get cached result."""
         key = self._make_key(query_type, params)
-        if key in self.cache:
+        with self._lock:
+            entry = self.cache.get(key)
+        if entry is not None:
             logger.debug(f"Cache hit for {query_type}")
-            return self.cache[key]["result"]
+            return entry["result"]
         logger.debug(f"Cache miss for {query_type}")
         return None
 
     def set(self, query_type: str, params: dict[str, Any], result: Any) -> None:
         """Cache a result."""
         key = self._make_key(query_type, params)
-        self.cache[key] = {
-            "type": query_type,
-            "result": result,
-            "cached_at": __import__("datetime").datetime.now(),
-        }
+        with self._lock:
+            self.cache[key] = {
+                "type": query_type,
+                "result": result,
+                "cached_at": __import__("datetime").datetime.now(),
+            }
         logger.debug(f"Cached result for {query_type}")
 
     def invalidate(self, query_type: str | None = None) -> None:
         """Invalidate cache entries."""
-        if query_type:
-            keys_to_remove = [k for k, v in self.cache.items() if v.get("type") == query_type]
-            for key in keys_to_remove:
-                del self.cache[key]
-            logger.info(f"Invalidated {len(keys_to_remove)} cache entries for {query_type}")
-        else:
-            self.cache.clear()
-            logger.info("Cache fully cleared")
+        with self._lock:
+            if query_type:
+                keys_to_remove = [k for k, v in self.cache.items() if v.get("type") == query_type]
+                for key in keys_to_remove:
+                    del self.cache[key]
+                logger.info(f"Invalidated {len(keys_to_remove)} cache entries for {query_type}")
+            else:
+                self.cache.clear()
+                logger.info("Cache fully cleared")
 
     def get_stats(self) -> dict[str, Any]:
         """Get cache statistics."""
+        with self._lock:
+            size = len(self.cache)
         return {
-            "size": len(self.cache),
+            "size": size,
             "max_size": self.cache.maxsize,
             "ttl_seconds": self.ttl.total_seconds(),
         }

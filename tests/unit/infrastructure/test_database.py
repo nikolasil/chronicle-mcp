@@ -1,10 +1,16 @@
 import json
 import sqlite3
 
+import pytest
+
 from chronicle_mcp.database import (
     count_domain_visits,
     format_results,
     get_top_domains,
+    query_bookmarks_chrome,
+    query_bookmarks_firefox,
+    query_downloads_chrome,
+    query_downloads_firefox,
     query_history,
     sanitize_url,
 )
@@ -660,3 +666,87 @@ class TestQueryBookmarksChromeErrors:
         # Should include the one with empty name but valid URL
         assert len(result) == 1
         assert result[0] == ("", "https://example.com")
+
+
+_TOKEN_PARAMS = [
+    "refresh_token",
+    "id_token",
+    "client_secret",
+    "code",
+    "sig",
+    "signature",
+    "X-Amz-Signature",
+    "X-Amz-Credential",
+    "X-Amz-Security-Token",
+    "X-Goog-Signature",
+    "Access_Token",
+]
+
+
+class TestUrlPrivacy:
+    """Credentials must not survive in query strings, fragments, bookmarks or downloads."""
+
+    @pytest.mark.parametrize("name", _TOKEN_PARAMS)
+    @pytest.mark.parametrize("separator", ["?", "#"])
+    def test_sanitize_url_removes_parameter(self, name, separator):
+        url = f"https://example.com/cb{separator}{name}=LEAK&state=ok"
+        assert sanitize_url(url) == f"https://example.com/cb{separator}state=ok"
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://example.com/page#section",
+            "https://example.com/app#/route",
+            "https://example.com/app#/route?code=1",
+            "https://example.com/app#!/route=1",
+        ],
+    )
+    def test_sanitize_url_keeps_anchors_and_routes(self, url):
+        assert sanitize_url(url) == url
+
+    def test_sanitize_url_unparseable(self):
+        assert sanitize_url("http://[bad/?token=LEAK#code=LEAK") == "http://[bad/"
+
+    def test_chrome_bookmarks(self, temp_dir):
+        bookmark_file = temp_dir / "Bookmarks"
+        node = {"type": "url", "name": "A", "url": "https://a.example.com/?sig=LEAK&q=1"}
+        bookmark_file.write_text(json.dumps({"roots": {"bookmark_bar": node}}))
+
+        assert query_bookmarks_chrome(str(bookmark_file)) == [("A", "https://a.example.com/?q=1")]
+
+    def test_firefox_bookmarks_and_downloads(self, sample_firefox_db):
+        conn = sqlite3.connect(sample_firefox_db)
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, fk INTEGER);
+                CREATE TABLE moz_visits (place_id INTEGER, visit_date INTEGER);
+                CREATE TABLE moz_downloads (place_id INTEGER);
+                UPDATE moz_places SET url = url || '?code=LEAK#id_token=LEAK' WHERE id = 1;
+                INSERT INTO moz_bookmarks (fk) VALUES (1);
+                INSERT INTO moz_visits VALUES (1, 1700000000000000);
+                INSERT INTO moz_downloads VALUES (1);
+                """
+            )
+            bookmarks = query_bookmarks_firefox(conn)
+            downloads = query_downloads_firefox(conn)
+            searched = query_bookmarks_firefox(conn, "firefox")
+        finally:
+            conn.close()
+
+        assert bookmarks == searched == [("Firefox Browser", "https://firefox.com/")]
+        assert [row[:2] for row in downloads] == [("Firefox Browser", "https://firefox.com/")]
+        assert downloads[0][2].startswith("2023-11-14")
+
+    def test_chrome_downloads(self):
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.execute("CREATE TABLE downloads (filename TEXT, url TEXT, start_time INTEGER)")
+            conn.execute(
+                "INSERT INTO downloads VALUES ('f', 'https://e.com/f?X-Amz-Signature=LEAK', 0)"
+            )
+            rows = query_downloads_chrome(conn)
+        finally:
+            conn.close()
+
+        assert [row[:2] for row in rows] == [("f", "https://e.com/f")]

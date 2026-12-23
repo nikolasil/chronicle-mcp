@@ -8,6 +8,7 @@ import sqlite3
 from typing import Any
 
 from chronicle_mcp.database.timestamps import format_chrome_timestamp, format_firefox_timestamp
+from chronicle_mcp.database.utils import sanitize_url
 
 
 def query_bookmarks_chrome(
@@ -56,7 +57,7 @@ def query_bookmarks_chrome(
             if query_lower in (title or "").lower() or query_lower in (url or "").lower()
         ]
 
-    return bookmarks[:limit]
+    return [(title, sanitize_url(url) if url else url) for title, url in bookmarks[:limit]]
 
 
 def query_bookmarks_firefox(
@@ -87,7 +88,7 @@ def query_bookmarks_firefox(
             (limit,),
         )
 
-    return [(title, url) for title, url in cursor.fetchall() if url]
+    return [(title, sanitize_url(url)) for title, url in cursor.fetchall() if url]
 
 
 def query_downloads_chrome(
@@ -119,7 +120,7 @@ def query_downloads_chrome(
         )
 
     return [
-        (filename, url, format_chrome_timestamp(start_time))
+        (filename, sanitize_url(url) if url else url, format_chrome_timestamp(start_time))
         for filename, url, start_time in cursor.fetchall()
         if filename
     ]
@@ -154,7 +155,7 @@ def query_downloads_firefox(
         )
 
     return [
-        (title, url, format_firefox_timestamp(visit_date))
+        (title, sanitize_url(url), format_firefox_timestamp(visit_date))
         for title, url, visit_date in cursor.fetchall()
         if url
     ]

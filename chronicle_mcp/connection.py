@@ -12,6 +12,8 @@ import shutil
 import sqlite3
 import tempfile
 import time
+import uuid
+import weakref
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
@@ -39,6 +41,64 @@ class ConnectionError(Exception):
         super().__init__(self.message)
 
 
+class _TrackingConnection(sqlite3.Connection):
+    """Connection that closes its cursors on close().
+
+    On Windows a cursor with unread rows keeps the database file open after the
+    connection is closed, so the temporary copy could not be removed.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._cursors: weakref.WeakSet[sqlite3.Cursor] = weakref.WeakSet()
+
+    def cursor(self, factory: Any = sqlite3.Cursor) -> Any:
+        cursor = super().cursor(factory)
+        self._cursors.add(cursor)
+        return cursor
+
+    # The C implementations of these shortcuts do not go through cursor().
+    def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:
+        cursor: sqlite3.Cursor = self.cursor()
+        return cursor.execute(sql, parameters)
+
+    def executemany(self, sql: str, parameters: Any, /) -> sqlite3.Cursor:
+        cursor: sqlite3.Cursor = self.cursor()
+        return cursor.executemany(sql, parameters)
+
+    def executescript(self, sql_script: str, /) -> sqlite3.Cursor:
+        cursor: sqlite3.Cursor = self.cursor()
+        return cursor.executescript(sql_script)
+
+    def close(self) -> None:
+        for cursor in list(self._cursors):
+            cursor.close()
+        super().close()
+
+
+def _copy_database(source: str, target: str) -> None:
+    """Copy a SQLite database and its write-ahead log, readable by the owner only."""
+    # copyfile, not copy2: the source's permission bits must not be carried over.
+    shutil.copyfile(source, target)
+    os.chmod(target, 0o600)
+
+    # Rows committed only to the WAL are not in the main file yet.
+    wal_path = f"{source}-wal"
+    if os.path.exists(wal_path):
+        try:
+            shutil.copyfile(wal_path, f"{target}-wal")
+            os.chmod(f"{target}-wal", 0o600)
+        except FileNotFoundError:
+            logger.debug(f"WAL file disappeared before it could be copied: {wal_path}")
+
+
+def _remove_temp_dir(temp_dir: str) -> None:
+    try:
+        shutil.rmtree(temp_dir)
+    except OSError as e:
+        logger.warning(f"Failed to clean up temp directory {temp_dir}: {e}")
+
+
 def get_temp_filename(browser: str) -> str:
     """Generate a unique temporary filename for the database copy.
 
@@ -51,7 +111,7 @@ def get_temp_filename(browser: str) -> str:
     temp_dir = tempfile.gettempdir()
     return os.path.join(
         temp_dir,
-        f"chronicle_{browser}_temp_{os.getpid()}_{int(time.time() * 1000)}.db",
+        f"chronicle_{browser}_temp_{os.getpid()}_{uuid.uuid4().hex}.db",
     )
 
 
@@ -112,36 +172,40 @@ def get_history_connection(
     if not os.path.exists(history_path):
         raise BrowserPathNotFoundError(browser_lower, history_path)
 
-    temp_path = get_temp_filename(browser_lower)
-
-    # Only the copy/open step is retried. The body must be yielded to exactly once.
-    for attempt in range(max_retries):
-        try:
-            logger.debug(f"Copying {browser} history to temp file: {temp_path}")
-            shutil.copy2(history_path, temp_path)
-            conn = sqlite3.connect(temp_path)
-            break
-        except OSError as e:
-            cleanup_temp_file(temp_path)
-            if "permission" in str(e).lower():
-                raise PermissionDeniedError(browser_lower, history_path) from e
-            if attempt == max_retries - 1:
-                raise ConnectionError(
-                    f"Failed to access {browser} history: {e}",
-                    browser=browser_lower,
-                    details=str(e),
-                ) from e
-            time.sleep(retry_delay * (2**attempt))
-
+    temp_dir = tempfile.mkdtemp(prefix=f"chronicle_{browser_lower}_")
     try:
-        yield conn
-    except sqlite3.OperationalError as e:
-        if "locked" in str(e).lower():
-            raise DatabaseLockedError(browser_lower, history_path) from e
-        raise
+        temp_path = os.path.join(temp_dir, os.path.basename(get_temp_filename(browser_lower)))
+
+        # Only the copy/open step is retried. The body must be yielded to exactly once.
+        for attempt in range(max_retries):
+            try:
+                logger.debug(f"Copying {browser} history to temp file: {temp_path}")
+                _copy_database(history_path, temp_path)
+                conn = sqlite3.connect(temp_path, factory=_TrackingConnection)
+                break
+            except OSError as e:
+                cleanup_temp_file(temp_path)
+                cleanup_temp_file(f"{temp_path}-wal")
+                if "permission" in str(e).lower():
+                    raise PermissionDeniedError(browser_lower, history_path) from e
+                if attempt == max_retries - 1:
+                    raise ConnectionError(
+                        f"Failed to access {browser} history: {e}",
+                        browser=browser_lower,
+                        details=str(e),
+                    ) from e
+                time.sleep(retry_delay * (2**attempt))
+
+        try:
+            yield conn
+        except sqlite3.OperationalError as e:
+            if "locked" in str(e).lower():
+                raise DatabaseLockedError(browser_lower, history_path) from e
+            raise
+        finally:
+            conn.close()
     finally:
-        conn.close()
-        cleanup_temp_file(temp_path)
+        _remove_temp_dir(temp_dir)
 
 
 def execute_with_connection(browser: str, func: Callable[[sqlite3.Connection], Any]) -> Any:
