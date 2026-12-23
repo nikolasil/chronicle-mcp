@@ -383,3 +383,57 @@ def mock_realistic_chrome(monkeypatch, realistic_chrome_db):
 
     monkeypatch.setattr(paths, "get_browser_path", mock_fn)
     monkeypatch.setattr(connection, "get_browser_path", mock_fn)
+
+
+def add_chrome_downloads(conn, rows):
+    """Add Chromium's download tables; rows are (target_path, url_chain, tab_url, start_time).
+
+    Column subset of components/history/core/browser/download_database.cc.
+    """
+    conn.execute(
+        "CREATE TABLE downloads (id INTEGER PRIMARY KEY, current_path LONGVARCHAR NOT NULL,"
+        " target_path LONGVARCHAR NOT NULL, start_time INTEGER NOT NULL, tab_url VARCHAR NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE downloads_url_chains (id INTEGER NOT NULL, chain_index INTEGER NOT NULL,"
+        " url LONGVARCHAR NOT NULL, PRIMARY KEY (id, chain_index))"
+    )
+    for download_id, (path, chain, tab_url, started) in enumerate(rows, 1):
+        conn.execute(
+            "INSERT INTO downloads VALUES (?, ?, ?, ?, ?)",
+            (download_id, path, path, started, tab_url),
+        )
+        conn.executemany(
+            "INSERT INTO downloads_url_chains VALUES (?, ?, ?)",
+            [(download_id, index, url) for index, url in enumerate(chain)],
+        )
+    conn.commit()
+
+
+def add_firefox_downloads(conn, rows):
+    """Add Firefox download annotations; rows are (url, file_uri, visit_date).
+
+    Column subset of toolkit/components/places/nsPlacesTables.h. Creates moz_places if needed.
+    """
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT);
+        CREATE TABLE moz_historyvisits (id INTEGER PRIMARY KEY, place_id INTEGER, visit_date INTEGER);
+        CREATE TABLE moz_anno_attributes (id INTEGER PRIMARY KEY, name VARCHAR(32) UNIQUE NOT NULL);
+        CREATE TABLE moz_annos (id INTEGER PRIMARY KEY, place_id INTEGER NOT NULL,
+            anno_attribute_id INTEGER, content TEXT, dateAdded INTEGER DEFAULT 0);
+        INSERT INTO moz_anno_attributes VALUES (1, 'downloads/destinationFileURI');
+        INSERT INTO moz_anno_attributes VALUES (2, 'downloads/metaData');
+        """
+    )
+    for url, file_uri, visit_date in rows:
+        place_id = conn.execute("INSERT INTO moz_places (url) VALUES (?)", (url,)).lastrowid
+        conn.execute(
+            "INSERT INTO moz_historyvisits (place_id, visit_date) VALUES (?, ?)",
+            (place_id, visit_date),
+        )
+        conn.executemany(
+            "INSERT INTO moz_annos (place_id, anno_attribute_id, content) VALUES (?, ?, ?)",
+            [(place_id, 1, file_uri), (place_id, 2, '{"state":1}')],
+        )
+    conn.commit()

@@ -1,9 +1,15 @@
 from typing import Any
 
+from chronicle_mcp.core._connection import with_connection
 from chronicle_mcp.core.exceptions import BrowserNotFoundError
 from chronicle_mcp.core.formatters import format_bookmarks, format_downloads
 from chronicle_mcp.core.validation import validate_browser, validate_format_type, validate_limit
-from chronicle_mcp.database import query_bookmarks, query_downloads
+from chronicle_mcp.database import (
+    query_bookmarks,
+    query_bookmarks_firefox,
+    query_downloads_chrome,
+    query_downloads_firefox,
+)
 from chronicle_mcp.paths import get_bookmark_path, get_browser_schema, get_download_path
 
 
@@ -33,7 +39,14 @@ def get_bookmarks(
         raise BrowserNotFoundError(f"{browser_lower} (bookmarks not found)")
 
     schema = get_browser_schema(browser_lower)
-    bookmarks = query_bookmarks(bookmark_path, schema, query, limit_val)
+    if schema == "firefox":
+        bookmarks = with_connection(
+            browser_lower,
+            lambda conn: query_bookmarks_firefox(conn, query, limit_val),
+            bookmark_path,
+        )
+    else:
+        bookmarks = query_bookmarks(bookmark_path, schema, query, limit_val)
 
     return {
         "results": bookmarks,
@@ -69,7 +82,10 @@ def get_downloads(
         raise BrowserNotFoundError(f"{browser_lower} (downloads not found)")
 
     schema = get_browser_schema(browser_lower)
-    downloads = query_downloads(download_path, schema, query, limit_val)
+    query_fn = query_downloads_firefox if schema == "firefox" else query_downloads_chrome
+    downloads = with_connection(
+        browser_lower, lambda conn: query_fn(conn, query, limit_val), download_path
+    )
 
     return {
         "results": downloads,

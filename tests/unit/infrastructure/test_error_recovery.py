@@ -29,6 +29,7 @@ from chronicle_mcp.database import (
     query_history,
     sanitize_url,
 )
+from tests.conftest import add_chrome_downloads
 
 
 class TestDatabaseLockedHandling:
@@ -488,22 +489,14 @@ class TestDownloadEdgeCases:
         """Test downloads where filename might be empty."""
         conn = sqlite3.connect(sample_chrome_db)
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS downloads (
-                    id INTEGER PRIMARY KEY,
-                    filename TEXT,
-                    url TEXT,
-                    start_time INTEGER
-                )
-            """)
-            cursor.execute("""
-                INSERT INTO downloads (filename, url, start_time) VALUES
-                (NULL, 'https://example.com/file1.pdf', 13316000000000000),
-                ('', 'https://example.com/file2.pdf', 13315000000000000),
-                ('valid.pdf', 'https://example.com/file3.pdf', 13314000000000000)
-            """)
-            conn.commit()
+            add_chrome_downloads(
+                conn,
+                [
+                    ("", ["https://example.com/file1.pdf"], "", 13316000000000000),
+                    ("/d/", ["https://example.com/file2.pdf"], "", 13315000000000000),
+                    ("/d/valid.pdf", ["https://example.com/file3.pdf"], "", 13314000000000000),
+                ],
+            )
 
             result = query_downloads_chrome(conn, None, 10)
             assert len(result) == 1
@@ -515,23 +508,9 @@ class TestDownloadEdgeCases:
         """Test downloads with unicode characters in filename."""
         conn = sqlite3.connect(sample_chrome_db)
         try:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS downloads (
-                    id INTEGER PRIMARY KEY,
-                    filename TEXT,
-                    url TEXT,
-                    start_time INTEGER
-                )
-            """)
-            cursor.execute(
-                """
-                INSERT INTO downloads (filename, url, start_time) VALUES
-                (?, ?, ?)
-            """,
-                ("文档.pdf", "https://example.com/doc.pdf", 13316000000000000),
+            add_chrome_downloads(
+                conn, [("/d/文档.pdf", ["https://example.com/doc.pdf"], "", 13316000000000000)]
             )
-            conn.commit()
 
             result = query_downloads_chrome(conn, None, 10)
             assert len(result) == 1

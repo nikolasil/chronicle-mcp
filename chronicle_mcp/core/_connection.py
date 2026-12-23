@@ -26,12 +26,13 @@ from chronicle_mcp.connection import get_history_connection as _get_history_conn
 _get_history_connection = _get_history_connection_func
 
 
-def with_connection(browser: str, operation: Callable[..., Any]) -> Any:
+def with_connection(browser: str, operation: Callable[..., Any], path: str | None = None) -> Any:
     """Execute an operation with a database connection.
 
     Args:
         browser: Browser name
         operation: Function that takes a connection and returns data
+        path: Database to read instead of the browser's history path
 
     Returns:
         Result of the operation
@@ -61,7 +62,12 @@ def with_connection(browser: str, operation: Callable[..., Any]) -> Any:
     )
 
     try:
-        with _get_history_connection(browser) as conn:
+        connection = (
+            _get_history_connection(browser, path=path)
+            if path
+            else _get_history_connection(browser)
+        )
+        with connection as conn:
             return operation(conn)
     except ConnBrowserNotFoundError:
         raise BrowserNotFoundError(browser)

@@ -134,6 +134,7 @@ def get_history_connection(
     browser: str = "chrome",
     max_retries: int = 3,
     retry_delay: float = 0.1,
+    path: str | None = None,
 ) -> Generator[sqlite3.Connection, None, None]:
     """Creates a temporary copy of the history database to avoid 'Database Locked' errors.
 
@@ -145,6 +146,7 @@ def get_history_connection(
         browser: Browser name (chrome, edge, firefox) - case insensitive
         max_retries: Maximum number of retries on lock errors
         retry_delay: Initial delay between retries (exponential backoff)
+        path: Database to copy instead of the browser's history path
 
     Yields:
         SQLite connection to the history database
@@ -164,7 +166,7 @@ def get_history_connection(
 
     browser_lower = browser.lower()
 
-    history_path = get_browser_path(browser_lower)
+    history_path = path or get_browser_path(browser_lower)
 
     if not history_path:
         raise BrowserNotFoundError(browser_lower)
