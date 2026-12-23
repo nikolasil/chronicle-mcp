@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797995832237,
+  "lastUpdate": 1798008197260,
   "repoUrl": "https://github.com/nikolasil/chronicle-mcp",
   "entries": {
     "Python Benchmark": [
@@ -9074,6 +9074,184 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 1.430935165149965e-8",
             "extra": "mean: 120.33211965515585 nsec\nrounds: 41870"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "34923640+nikolasil@users.noreply.github.com",
+            "name": "Nikolas Iliopoulos",
+            "username": "nikolasil"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8339bd9a7171c6bea183f0047e8e9edccac2f31",
+          "message": "Fix, harden and document the server for 1.6.0 (#63)\n\n* test: isolate the suite and run every test in CI\n\nPoint HOME and the Windows profile variables at an empty directory so tests\nnever read real browser data, repair mocks that missed their targets, and drop\nthe ci_excluded marker that hid 294 tests from CI. Yield once from\nget_history_connection so the original error reaches the caller.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat: add shared date range, boolean flag and unsupported operation helpers\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix: private, WAL-aware history copies, browser paths, URL redaction and cache TTL\n\n- copy history into a private temp directory, include the WAL, leave no files behind\n- let service errors propagate unchanged, map locked/busy to DatabaseLockedError\n- fix Firefox, Brave, Vivaldi and Opera paths; pick the newest Firefox profile\n- redact more credential parameters, fragments, bookmarks and downloads\n- cache TTL is in seconds; guard the cache with a lock\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n\n* fix: annotate MCP tools and make their schemas, errors and descriptions accurate\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n\n* fix: correct category matching, date windows, Firefox analytics and markdown escaping\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n\n* fix: correct search filters, Firefox queries, sync writes and duplicate preview\n\n- Parenthesise SQL conditions so OR clauses cannot leak results\n- Date search covers whole days; regex and fuzzy honour exclusions\n- Reject nested unbounded regex quantifiers from the parsed pattern\n- Make domain, stats, export, regex, fuzzy and advanced queries work on Firefox\n- Sync only into Chromium browsers, without duplicate rows, in one transaction\n- Deleting history or duplicates now reports that it is unsupported\n- Stop logging search text\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n\n* fix: list downloads using the real Chrome and Firefox schemas\n\n- Chrome family: target_path and the downloads_url_chains table\n- Firefox: the downloads/destinationFileURI annotation\n- read Firefox bookmarks and downloads from the temporary copy\n- report locked and SQL errors instead of returning no downloads\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n\n* fix: match domains by host and align cross-module messages\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test: update expectations for downloads, domains and delete previews\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix: harden the HTTP and SSE servers and the CLI\n\nReject foreign Host and Origin headers and non-JSON POST bodies, serve one\napp with rate limits, fix default browser and metrics state, share one error\nmapping, keep the event loop free, keep stdio stdout clean, run real MCP SSE,\nand fix daemon startup.\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n\n* release: 1.6.0, fix the release pipeline and make the docs match the code\n\nBuild working binaries, fail the release when the smoke tests fail, check the\ntag against pyproject.toml and the changelog, and raise the fastmcp floor.\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n\n* docs: keep the existing support policy and add 1.5 and 1.6\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test: satisfy codespell and CodeQL\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test: patch the MCP server in a way that works on Python 3.10\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T01:39:56-05:00",
+          "tree_id": "af56ea7c0ac64555aac7909fb62c3bb47d34c548",
+          "url": "https://github.com/nikolasil/chronicle-mcp/commit/b8339bd9a7171c6bea183f0047e8e9edccac2f31"
+        },
+        "date": 1798008196883,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_sanitize_url_without_token",
+            "value": 206281.90476726627,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000023572557198475923",
+            "extra": "mean: 4.847734953428084 usec\nrounds: 4403"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_sanitize_url_with_token",
+            "value": 211275.32884726656,
+            "unit": "iter/sec",
+            "range": "stddev: 6.100690810077811e-7",
+            "extra": "mean: 4.733160305351657 usec\nrounds: 20043"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_sanitize_url_with_multiple_sensitive_params",
+            "value": 203250.5514654323,
+            "unit": "iter/sec",
+            "range": "stddev: 6.35518130119911e-7",
+            "extra": "mean: 4.9200358512684 usec\nrounds: 17210"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_format_chrome_timestamp",
+            "value": 636617.3699314294,
+            "unit": "iter/sec",
+            "range": "stddev: 7.264813536055672e-7",
+            "extra": "mean: 1.5708022545908713 usec\nrounds: 23419"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_format_firefox_timestamp",
+            "value": 657109.926393961,
+            "unit": "iter/sec",
+            "range": "stddev: 6.235495940205408e-7",
+            "extra": "mean: 1.5218153916616748 usec\nrounds: 69921"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_format_safari_timestamp",
+            "value": 645355.8987920829,
+            "unit": "iter/sec",
+            "range": "stddev: 5.639200510425662e-7",
+            "extra": "mean: 1.5495325941417857 usec\nrounds: 49334"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_fuzzy_match_score_exact",
+            "value": 7346543.755774895,
+            "unit": "iter/sec",
+            "range": "stddev: 1.716326157993248e-8",
+            "extra": "mean: 136.11842973287366 nsec\nrounds: 98078"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_fuzzy_match_score_similar",
+            "value": 79277.4191148155,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000016168652640160283",
+            "extra": "mean: 12.61393232985707 usec\nrounds: 8172"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_fuzzy_match_score_different",
+            "value": 135384.11515173,
+            "unit": "iter/sec",
+            "range": "stddev: 8.257952712806969e-7",
+            "extra": "mean: 7.386390928354208 usec\nrounds: 27404"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_query_history_basic",
+            "value": 35224.75838538513,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000002731480539679686",
+            "extra": "mean: 28.389123044060486 usec\nrounds: 1406"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_query_history_no_results",
+            "value": 54172.74991414454,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000001640259976622619",
+            "extra": "mean: 18.459465350842372 usec\nrounds: 9120"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_get_top_domains",
+            "value": 11827.452082171189,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000028102482533793486",
+            "extra": "mean: 84.54906374192032 usec\nrounds: 2667"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_search_with_regex",
+            "value": 3554.957965706175,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000018753170000923222",
+            "extra": "mean: 281.2972782369749 usec\nrounds: 726"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestDatabaseBenchmarks::test_search_with_fuzzy",
+            "value": 554.942412448355,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00014225635989769254",
+            "extra": "mean: 1.8019887785979303 msec\nrounds: 271"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestFormatterBenchmarks::test_format_search_results_markdown",
+            "value": 378430.35237957153,
+            "unit": "iter/sec",
+            "range": "stddev: 5.739528721006448e-7",
+            "extra": "mean: 2.6424941702270868 usec\nrounds: 13208"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestFormatterBenchmarks::test_format_search_results_json",
+            "value": 295232.5298895267,
+            "unit": "iter/sec",
+            "range": "stddev: 9.574989303750919e-7",
+            "extra": "mean: 3.3871606234387204 usec\nrounds: 18671"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestFormatterBenchmarks::test_format_recent_results_markdown",
+            "value": 571490.7319182317,
+            "unit": "iter/sec",
+            "range": "stddev: 5.659573561704515e-7",
+            "extra": "mean: 1.749809654206394 usec\nrounds: 32504"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestFormatterBenchmarks::test_format_top_domains_markdown",
+            "value": 1756815.3003837739,
+            "unit": "iter/sec",
+            "range": "stddev: 1.1919564482398007e-7",
+            "extra": "mean: 569.2118003421044 nsec\nrounds: 93145"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestFormatterBenchmarks::test_format_top_domains_json",
+            "value": 356603.3072080873,
+            "unit": "iter/sec",
+            "range": "stddev: 7.533470544471381e-7",
+            "extra": "mean: 2.80423647169507 usec\nrounds: 25576"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestFormatterBenchmarks::test_format_export_csv",
+            "value": 166559.79486739938,
+            "unit": "iter/sec",
+            "range": "stddev: 8.392264923676892e-7",
+            "extra": "mean: 6.003849853418193 usec\nrounds: 12621"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestFormatterBenchmarks::test_format_export_json",
+            "value": 95479.40285729321,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00003114089963667144",
+            "extra": "mean: 10.47346307239305 usec\nrounds: 12186"
+          },
+          {
+            "name": "tests/benchmark/test_performance.py::TestFormatterBenchmarks::test_format_search_results_empty",
+            "value": 10675061.57941092,
+            "unit": "iter/sec",
+            "range": "stddev: 1.4293369342711014e-8",
+            "extra": "mean: 93.67627461075882 nsec\nrounds: 33065"
           }
         ]
       }
