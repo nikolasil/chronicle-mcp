@@ -191,19 +191,40 @@ def validate_date_range(start_date: str, end_date: str) -> tuple[str, str]:
 
     # Basic ISO format validation
     try:
-        from datetime import datetime
+        from chronicle_mcp.database.timestamps import parse_date_bounds
 
-        start_dt = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
-        end_dt = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+        start_dt, end_dt = parse_date_bounds(start_date, end_date)
 
         if start_dt > end_dt:
             raise InvalidDateRangeError(
                 start_date, end_date, "Start date must be before or equal to end date"
             )
-    except ValueError as e:
-        raise InvalidDateRangeError(start_date, end_date, f"Invalid date format: {e}")
+    except (ValueError, OverflowError) as e:
+        raise InvalidDateRangeError(start_date, end_date, f"Invalid date format: {e}") from e
 
     return start_date.strip(), end_date.strip()
+
+
+def validate_bool(value: object, field: str) -> bool:
+    """Validate a flag that must be a real boolean.
+
+    Safety flags such as ``confirm`` and ``dry_run`` must not be decided by
+    truthiness: the string "false" is truthy and null is falsy.
+
+    Args:
+        value: Value to validate
+        field: Field name used in the error
+
+    Returns:
+        The boolean value
+
+    Raises:
+        ValidationError: If value is not a bool
+    """
+    if not isinstance(value, bool):
+        raise ValidationError(f"{field} must be true or false", field=field)
+
+    return value
 
 
 def validate_sort_by(sort_by: str) -> str:
