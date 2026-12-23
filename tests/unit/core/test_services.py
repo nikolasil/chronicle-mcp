@@ -3,7 +3,11 @@
 import pytest
 
 from chronicle_mcp.core import HistoryService
-from chronicle_mcp.core.exceptions import BrowserNotFoundError
+from chronicle_mcp.core.exceptions import (
+    BrowserNotFoundError,
+    UnsupportedOperationError,
+    ValidationError,
+)
 
 
 class TestListAvailableBookmarks:
@@ -757,18 +761,15 @@ class TestSyncHistory:
             )
 
     def test_sync_actual_sync(self, temp_dir, sample_chrome_db, monkeypatch):
-        """Test actual sync (not dry run) between chrome and firefox."""
+        """Test actual sync (not dry run) from firefox into chrome."""
         import sqlite3
 
         import chronicle_mcp.connection
         import chronicle_mcp.core.history_service
-        import chronicle_mcp.core.services
-        from chronicle_mcp import paths
 
         firefox_db_path = str(temp_dir / "firefox_places.sqlite")
         conn = sqlite3.connect(firefox_db_path)
-        cursor = conn.cursor()
-        cursor.execute("""
+        conn.execute("""
             CREATE TABLE moz_places (
                 id INTEGER PRIMARY KEY,
                 url TEXT NOT NULL,
@@ -777,52 +778,38 @@ class TestSyncHistory:
                 last_visit_date INTEGER
             )
         """)
+        conn.execute(
+            "INSERT INTO moz_places (url, title, visit_count, last_visit_date) "
+            "VALUES ('https://moz.org/', 'Mozilla', 5, 1718452800000000)"
+        )
         conn.commit()
         conn.close()
 
         def mock_get_browser_path(browser):
-            path = browser.lower()
-            if path == "firefox":
-                return firefox_db_path
-            elif path == "chrome":
-                return sample_chrome_db
-            return None
+            return {"firefox": firefox_db_path, "chrome": sample_chrome_db}.get(browser.lower())
 
-        monkeypatch.setattr(paths, "get_browser_path", mock_get_browser_path)
         monkeypatch.setattr(chronicle_mcp.connection, "get_browser_path", mock_get_browser_path)
         monkeypatch.setattr(
             chronicle_mcp.core.history_service, "get_browser_path", mock_get_browser_path
         )
 
-        # Verify the mock is working
-        assert mock_get_browser_path("chrome") == sample_chrome_db, "Chrome mock failed"
-        assert mock_get_browser_path("firefox") == firefox_db_path, "Firefox mock failed"
-
-        conn = sqlite3.connect(sample_chrome_db)
-        cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM urls")
-        chrome_count = cursor.fetchone()[0]
-        conn.close()
-
         result = HistoryService.sync_history(
-            source_browser="chrome",
-            target_browser="firefox",
+            source_browser="firefox",
+            target_browser="chrome",
             merge_strategy="latest",
             dry_run=False,
         )
-        assert isinstance(result, dict)
         assert result["dry_run"] is False
-        assert "entries_count" in result
-        assert "message" in result
+        assert result["entries_count"] == 1
 
-        conn = sqlite3.connect(firefox_db_path)
-        cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM moz_places")
-        count = cursor.fetchone()[0]
+        conn = sqlite3.connect(sample_chrome_db)
+        row = conn.execute(
+            "SELECT title, visit_count, last_visit_time FROM urls WHERE url = 'https://moz.org/'"
+        ).fetchone()
+        total = conn.execute("SELECT COUNT(*) FROM urls").fetchone()[0]
         conn.close()
-        assert count > 0, (
-            f"Expected entries in firefox db but got {count}. Chrome had {chrome_count}"
-        )
+        assert row == ("Mozilla", 5, 13362926400000000)
+        assert total == 6
 
 
 class TestWithConnectionErrorHandling:
@@ -975,62 +962,43 @@ class TestDeleteDuplicates:
     """Tests for delete_duplicates method."""
 
     def test_delete_duplicates_invalid_strategy(self, monkeypatch):
-        """Test invalid keep_strategy raises ValueError."""
-        with pytest.raises(ValueError, match="Invalid keep_strategy"):
+        """Test invalid keep_strategy raises ValidationError."""
+        with pytest.raises(ValidationError, match="Invalid keep_strategy"):
             HistoryService.delete_duplicates("chrome", keep_strategy="invalid_strategy")
 
     def test_delete_duplicates_preview_mode_returns_preview(self, monkeypatch):
         """Test preview mode (confirm=False) returns preview structure."""
         from unittest.mock import patch
 
-        from chronicle_mcp.core.dedup_service import DedupService
-
-        with patch.object(
-            DedupService,
-            "find_duplicate_entries",
-            return_value={
-                "duplicate_groups": [],
-                "total_duplicates": 0,
-            },
-        ):
+        with patch("chronicle_mcp.core.dedup_service.with_connection", return_value=[]):
             result = HistoryService.delete_duplicates(
                 browser="chrome",
                 confirm=False,
             )
 
-        assert result["preview"] is True
-        assert "message" in result
+        assert result == {
+            "preview": True,
+            "message": "Found 0 duplicate groups",
+            "duplicate_groups": [],
+            "total_duplicates": 0,
+        }
 
-    def test_delete_duplicates_confirm_true_not_raises(self, monkeypatch):
-        """Test confirm=True doesn't raise (actual deletion would be mocked)."""
-        from unittest.mock import patch
-
-        from chronicle_mcp.core.dedup_service import DedupService
-
-        with patch.object(
-            DedupService,
-            "find_duplicate_entries",
-            return_value={
-                "duplicate_groups": [],
-                "total_duplicates": 0,
-            },
-        ):
-            with patch.object(HistoryService, "delete_history", return_value={"deleted": 0}):
-                result = HistoryService.delete_duplicates(
-                    browser="chrome",
-                    confirm=True,
-                    keep_strategy="most_visits",
-                )
-
-        assert "preview" in result or "deleted_count" in result or "message" in result
+    def test_delete_duplicates_confirm_true_is_unsupported(self):
+        """Test confirm=True reports that deletion is not supported."""
+        with pytest.raises(UnsupportedOperationError, match="Nothing was deleted"):
+            HistoryService.delete_duplicates(
+                browser="chrome",
+                confirm=True,
+                keep_strategy="most_visits",
+            )
 
 
 class TestSubscribeHistoryChanges:
     """Tests for subscribe_history_changes method."""
 
     def test_subscribe_history_changes_invalid_event_type(self, monkeypatch):
-        """Test invalid event type raises ValueError."""
-        with pytest.raises(ValueError, match="Invalid event type"):
+        """Test invalid event type raises ValidationError."""
+        with pytest.raises(ValidationError, match="Invalid event type"):
             HistoryService.subscribe_history_changes(
                 browser="chrome",
                 event_types=["invalid_type"],

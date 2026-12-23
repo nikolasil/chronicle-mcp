@@ -5,14 +5,54 @@ Provides duplicate detection and deletion functionality.
 
 from difflib import SequenceMatcher
 from typing import Any
+from urllib.parse import urlsplit
 
 from chronicle_mcp.core._connection import with_connection
+from chronicle_mcp.core.exceptions import UnsupportedOperationError, ValidationError
 from chronicle_mcp.core.validation import (
+    validate_bool,
     validate_browser,
     validate_fuzzy_threshold,
     validate_limit,
 )
 from chronicle_mcp.database import detect_schema
+from chronicle_mcp.database.utils import sanitize_url
+
+# Per schema: (title, url, visit_count, last visit, rowid)
+_ENTRY_QUERIES = {
+    "chrome": "SELECT title, url, visit_count, last_visit_time, rowid FROM urls",
+    "firefox": "SELECT COALESCE(title, ''), url, visit_count, last_visit_date, rowid FROM moz_places",
+    "safari": "SELECT title, url, visit_count, 0, rowid FROM history_items",
+}
+
+
+def _fetch_entries(browser: str) -> list[Any]:
+    """Get the most visited history entries for comparison."""
+
+    def get_entries(conn: Any) -> list[Any]:
+        query = _ENTRY_QUERIES.get(detect_schema(conn))
+        if query is None:
+            return []
+        cursor = conn.cursor()
+        cursor.execute(f"{query} WHERE visit_count > 0 ORDER BY visit_count DESC LIMIT 500")
+        return cursor.fetchall()  # type: ignore[no-any-return]
+
+    return with_connection(browser, get_entries)  # type: ignore[no-any-return]
+
+
+def _page_key(url: str) -> str:
+    """Key under which two URLs are the same page.
+
+    Only the scheme (http/https), a leading "www." and a trailing slash are
+    ignored. Path, query and fragment keep their case.
+    """
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return url
+    scheme = "" if parts.scheme in ("http", "https") else f"{parts.scheme}:"
+    host = parts.netloc.lower().removeprefix("www.")
+    return f"{scheme}{host}{parts.path.rstrip('/')}?{parts.query}#{parts.fragment}"
 
 
 class DedupService:
@@ -62,27 +102,9 @@ class DedupService:
         duplicates: list[dict[str, Any]] = []
         seen_urls: list[tuple[str, str, int]] = []
 
-        def get_entries(conn: Any) -> list[Any]:
-            """Get history entries for comparison."""
-            cursor = conn.cursor()
-            schema = detect_schema(conn)
-            if schema == "chrome":
-                cursor.execute(
-                    "SELECT title, url, visit_count FROM urls WHERE visit_count > 0 ORDER BY visit_count DESC LIMIT 500"
-                )
-            elif schema == "firefox":
-                cursor.execute(
-                    "SELECT COALESCE(title, ''), url, visit_count FROM moz_places WHERE visit_count > 0 ORDER BY visit_count DESC LIMIT 500"
-                )
-            elif schema == "safari":
-                cursor.execute(
-                    "SELECT title, url, visit_count FROM history_items WHERE visit_count > 0 ORDER BY visit_count DESC LIMIT 500"
-                )
-            return cursor.fetchall()  # type: ignore[no-any-return]
+        entries = _fetch_entries(browser_lower)
 
-        entries: list[tuple[str, str, int]] = with_connection(browser_lower, get_entries)
-
-        for url, title, visit_count in entries:
+        for title, url, visit_count, *_ in entries:
             if not url:
                 continue
             url_duplicates: list[dict[str, Any]] = []
@@ -91,7 +113,7 @@ class DedupService:
                 if sim >= similarity_threshold:
                     url_duplicates.append(
                         {
-                            "url": existing_url,
+                            "url": sanitize_url(existing_url),
                             "title": existing_title,
                             "visit_count": existing_count,
                             "similarity": round(sim, 3),
@@ -100,7 +122,7 @@ class DedupService:
             if url_duplicates:
                 duplicates.append(
                     {
-                        "url": url,
+                        "url": sanitize_url(url),
                         "title": title,
                         "visit_count": visit_count,
                         "similar_to": url_duplicates[:5],
@@ -127,82 +149,72 @@ class DedupService:
         confirm: bool = False,
         _preview_result: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Delete duplicate history entries.
+        """Preview which duplicate history entries could be removed.
+
+        Entries are proposed for removal only when their normalized URLs are equal;
+        fuzzy similarity is only used by find_duplicate_entries. Deletion itself is
+        not supported.
 
         Args:
-            browser: Browser to clean
-            similarity_threshold: URL similarity threshold for duplicates
+            browser: Browser to analyze
+            similarity_threshold: Validated but not used to choose removals
             keep_strategy: Which entry to keep ('most_visits', 'most_recent', 'first')
-            confirm: Must be True to actually delete; False returns preview
-            _preview_result: Internal use - preview result from first call to avoid double computation
+            confirm: Must be False; True raises UnsupportedOperationError
+            _preview_result: Unused, kept for backwards compatibility
 
         Returns:
-            Dictionary with deletion results or preview
+            Dictionary with the preview. In each group "url" is the entry to keep
+            and "similar_to" lists the entries proposed for removal.
+
+        Raises:
+            ValidationError: If an argument is invalid
+            UnsupportedOperationError: If confirm is True
         """
         browser_lower = validate_browser(browser)
         valid_strategies = ["most_visits", "most_recent", "first"]
         if keep_strategy not in valid_strategies:
-            raise ValueError(f"Invalid keep_strategy. Must be one of: {valid_strategies}")
-
-        if not confirm:
-            preview_result = cls.find_duplicate_entries(
-                browser=browser_lower,
-                similarity_threshold=similarity_threshold,
-                limit=100,
+            raise ValidationError(
+                f"Invalid keep_strategy. Must be one of: {valid_strategies}",
+                field="keep_strategy",
             )
-            return {
-                "preview": True,
-                "message": f"Found {preview_result['total_duplicates']} duplicate groups",
-                "duplicate_groups": preview_result["duplicate_groups"][:10],
-                "total_duplicates": preview_result["total_duplicates"],
-            }
+        validate_fuzzy_threshold(similarity_threshold)
 
-        if _preview_result is None:
-            preview_result = cls.find_duplicate_entries(
-                browser=browser_lower,
-                similarity_threshold=similarity_threshold,
-                limit=100,
+        if validate_bool(confirm, "confirm"):
+            raise UnsupportedOperationError(
+                "Deleting duplicates is not supported. Nothing was deleted. "
+                'Use the browser\'s own "clear browsing data" instead.'
             )
-        else:
-            preview_result = _preview_result
 
-        to_delete: list[tuple[str, str]] = []
-        for group in preview_result["duplicate_groups"]:
-            original_url = group["url"]
-            for similar in group.get("similar_to", []):
-                to_delete.append((similar["url"], original_url))
+        pages: dict[str, list[Any]] = {}
+        for entry in _fetch_entries(browser_lower):
+            if entry[1]:
+                pages.setdefault(_page_key(entry[1]), []).append(entry)
 
-        if not to_delete:
-            return {
-                "preview": False,
-                "deleted_count": 0,
-                "total_pairs_checked": 0,
-                "message": "No duplicate entries to delete",
-            }
+        rank = {
+            "most_visits": lambda e: (e[2] or 0, e[3] or 0),
+            "most_recent": lambda e: (e[3] or 0, e[2] or 0),
+            "first": lambda e: -e[4],
+        }[keep_strategy]
 
-        def batch_delete(conn: Any) -> int:
-            """Batch delete duplicate URLs using SQL IN clause with chunking."""
-            cursor = conn.cursor()
-            urls_to_delete = [url for url, _ in to_delete]
-            if not urls_to_delete:
-                return 0
+        def describe(entry: Any) -> dict[str, Any]:
+            title, url, visit_count = entry[:3]
+            return {"url": sanitize_url(url), "title": title, "visit_count": visit_count}
 
-            BATCH_SIZE = 500
-            total_deleted = 0
-            for i in range(0, len(urls_to_delete), BATCH_SIZE):
-                batch = urls_to_delete[i : i + BATCH_SIZE]
-                placeholders = ",".join("?" * len(batch))
-                cursor.execute(f"DELETE FROM urls WHERE url IN ({placeholders})", batch)
-                total_deleted += cursor.rowcount
-
-            conn.commit()
-            return total_deleted
-
-        deleted_count = with_connection(browser_lower, batch_delete)
+        groups: list[dict[str, Any]] = []
+        for rows in pages.values():
+            if len(rows) < 2:
+                continue
+            keep, *remove = sorted(rows, key=rank, reverse=True)
+            groups.append(
+                {
+                    **describe(keep),
+                    "similar_to": [{**describe(e), "similarity": 1.0} for e in remove],
+                }
+            )
 
         return {
-            "preview": False,
-            "deleted_count": deleted_count,
-            "total_pairs_checked": len(to_delete),
-            "message": f"Deleted {deleted_count} duplicate entries",
+            "preview": True,
+            "message": f"Found {len(groups)} duplicate groups",
+            "duplicate_groups": groups[:10],
+            "total_duplicates": len(groups),
         }

@@ -2,6 +2,7 @@ from collections.abc import Callable
 from typing import Any
 
 from chronicle_mcp.core.events import EventType
+from chronicle_mcp.core.exceptions import ValidationError
 from chronicle_mcp.core.realtime import get_subscription_manager
 from chronicle_mcp.core.validation import validate_browser
 
@@ -31,7 +32,7 @@ class SubscriptionService:
             try:
                 event_type_enums.append(EventType(et))
             except ValueError:
-                raise ValueError(f"Invalid event type: {et}")
+                raise ValidationError(f"Invalid event type: {et}", field="event_types")
 
         manager = get_subscription_manager()
         subscription_id = manager.subscribe(

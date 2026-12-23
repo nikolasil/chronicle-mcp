@@ -51,24 +51,12 @@ class TestDuplicateEntriesMutationSafety:
 
     def test_delete_duplicates_all_strategies_accepted(self):
         """All keep_strategy values should be accepted."""
-        from chronicle_mcp.core.dedup_service import DedupService
         from chronicle_mcp.core.services import HistoryService
 
         for strategy in ["most_visits", "most_recent", "first"]:
-            with patch.object(
-                DedupService,
-                "find_duplicate_entries",
-                return_value={
-                    "duplicate_groups": [],
-                },
-            ):
-                with patch.object(HistoryService, "delete_history", return_value={"deleted": 0}):
-                    result = HistoryService.delete_duplicates(
-                        "chrome",
-                        keep_strategy=strategy,
-                        confirm=True,
-                    )
-                    assert result is not None
+            with patch("chronicle_mcp.core.dedup_service.with_connection", return_value=[]):
+                result = HistoryService.delete_duplicates("chrome", keep_strategy=strategy)
+            assert result["total_duplicates"] == 0
 
 
 class TestSubscriptionMutationSafety:
