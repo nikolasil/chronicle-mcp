@@ -72,6 +72,17 @@ def cleanup_config_cache():
     yield
 
 
+@pytest.fixture(autouse=True)
+def isolate_user_profile(monkeypatch, tmp_path_factory):
+    """Point every home/profile variable at an empty directory.
+
+    Tests must never read the developer's real browser data.
+    """
+    home = str(tmp_path_factory.mktemp("home"))
+    for var in ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"):
+        monkeypatch.setenv(var, home)
+
+
 def generate_chrome_timestamp(days_ago: int = 0, hours_ago: int = 0) -> int:
     """Generate a Chrome-style timestamp (microseconds since 1601-01-01).
 
@@ -85,7 +96,7 @@ def generate_chrome_timestamp(days_ago: int = 0, hours_ago: int = 0) -> int:
 @pytest.fixture
 def temp_dir():
     """Provides a temporary directory for test artifacts."""
-    with tempfile.TemporaryDirectory() as tmpdir:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         yield Path(tmpdir)
     if os.name == "nt":
         _cleanup_on_windows(Path(tmpdir))

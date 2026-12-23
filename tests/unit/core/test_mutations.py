@@ -2,12 +2,8 @@
 
 from unittest.mock import patch
 
-import pytest
-
 from chronicle_mcp.core.events import EventType
 from chronicle_mcp.core.realtime import get_subscription_manager
-
-pytestmark = pytest.mark.ci_excluded
 
 
 class TestDuplicateEntriesMutationSafety:
@@ -17,7 +13,7 @@ class TestDuplicateEntriesMutationSafety:
         """Threshold at exactly 0.9 should be accepted."""
         from chronicle_mcp.core.services import HistoryService
 
-        with patch.object(HistoryService, "_with_connection", return_value=[]):
+        with patch("chronicle_mcp.core.dedup_service.with_connection", return_value=[]):
             result = HistoryService.find_duplicate_entries(
                 "chrome",
                 similarity_threshold=0.9,
@@ -29,7 +25,7 @@ class TestDuplicateEntriesMutationSafety:
         """Test boundary threshold values 0.0 and 1.0."""
         from chronicle_mcp.core.services import HistoryService
 
-        with patch.object(HistoryService, "_with_connection", return_value=[]):
+        with patch("chronicle_mcp.core.dedup_service.with_connection", return_value=[]):
             result = HistoryService.find_duplicate_entries(
                 "chrome",
                 similarity_threshold=0.0,
@@ -55,11 +51,12 @@ class TestDuplicateEntriesMutationSafety:
 
     def test_delete_duplicates_all_strategies_accepted(self):
         """All keep_strategy values should be accepted."""
+        from chronicle_mcp.core.dedup_service import DedupService
         from chronicle_mcp.core.services import HistoryService
 
         for strategy in ["most_visits", "most_recent", "first"]:
             with patch.object(
-                HistoryService,
+                DedupService,
                 "find_duplicate_entries",
                 return_value={
                     "duplicate_groups": [],
@@ -145,7 +142,7 @@ class TestAnalyticsMutationSafety:
         """Same start/end dates should show zero delta."""
         from chronicle_mcp.core.services import HistoryService
 
-        with patch.object(HistoryService, "_with_connection") as mock_conn:
+        with patch("chronicle_mcp.core.analytics_service.with_connection") as mock_conn:
             mock_conn.return_value = {
                 "total_visits": 100,
                 "unique_urls": 50,
@@ -164,7 +161,7 @@ class TestAnalyticsMutationSafety:
         """Productivity analysis should return score and grade."""
         from chronicle_mcp.core.services import HistoryService
 
-        with patch.object(HistoryService, "_with_connection") as mock_conn:
+        with patch("chronicle_mcp.core.analytics_service.with_connection") as mock_conn:
             mock_conn.return_value = {}
             result = HistoryService.analyze_productivity(browser="chrome")
             assert "productivity_score" in result
@@ -180,7 +177,7 @@ class TestExportVisualizationMutationSafety:
         """Chart JSON export should have correct structure."""
         from chronicle_mcp.core.services import HistoryService
 
-        with patch.object(HistoryService, "_with_connection") as mock_conn:
+        with patch("chronicle_mcp.core.analytics_service.with_connection") as mock_conn:
             mock_conn.return_value = {}
             result = HistoryService.export_visualization(
                 format_type="chart_json",
@@ -194,7 +191,7 @@ class TestExportVisualizationMutationSafety:
         """CSV export should return string content."""
         from chronicle_mcp.core.services import HistoryService
 
-        with patch.object(HistoryService, "_with_connection") as mock_conn:
+        with patch("chronicle_mcp.core.analytics_service.with_connection") as mock_conn:
             mock_conn.return_value = {}
             result = HistoryService.export_visualization(
                 format_type="csv",

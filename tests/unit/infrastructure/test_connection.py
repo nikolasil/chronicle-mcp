@@ -4,7 +4,6 @@ These tests verify the temp file handling and connection lifecycle.
 """
 
 import os
-import platform
 import tempfile
 import time
 
@@ -18,7 +17,6 @@ from chronicle_mcp.connection import (
 )
 
 
-@pytest.mark.ci_excluded
 class TestTempFileLifecycle:
     """Tests for temp file creation and cleanup.
 
@@ -27,10 +25,6 @@ class TestTempFileLifecycle:
     with retry loops to handle Windows file locking.
     """
 
-    @pytest.mark.xfail(
-        platform.system() == "Windows",
-        reason="Windows file locking prevents immediate cleanup - production code handles gracefully",
-    )
     def test_temp_file_created_during_query(self, mock_chrome_path, sample_chrome_db):
         """Verify temp file is created during query."""
         temp_dir = tempfile.gettempdir()
@@ -59,10 +53,6 @@ class TestTempFileLifecycle:
         # Temp file should be cleaned up after context exits
         assert len(chronicle_files) == 0, f"Temp files not cleaned up: {chronicle_files}"
 
-    @pytest.mark.xfail(
-        platform.system() == "Windows",
-        reason="Windows file locking prevents immediate cleanup on error - production code handles gracefully",
-    )
     def test_temp_file_removed_on_error(self, mock_chrome_path, sample_chrome_db):
         """Verify temp files are removed even when errors occur."""
         temp_dir = tempfile.gettempdir()
@@ -72,7 +62,7 @@ class TestTempFileLifecycle:
             with get_history_connection("chrome") as conn:
                 # Simulate an error during query
                 cursor = conn.cursor()
-                cursor.execute("SELECT 1")
+                cursor.execute("SELECT 1").fetchone()
                 raise ValueError("Simulated error")
         except ValueError:
             pass
@@ -96,10 +86,6 @@ class TestTempFileLifecycle:
             f"Temp files not cleaned up after error: {chronicle_files}"
         )
 
-    @pytest.mark.xfail(
-        platform.system() == "Windows",
-        reason="Windows file locking prevents immediate cleanup - production code handles gracefully",
-    )
     def test_no_temp_files_leaked(self, mock_chrome_path, sample_chrome_db):
         """Verify no temp files are leaked after multiple queries."""
         temp_dir = tempfile.gettempdir()
@@ -110,7 +96,7 @@ class TestTempFileLifecycle:
             try:
                 with get_history_connection("chrome") as conn:
                     cursor = conn.cursor()
-                    cursor.execute("SELECT 1")
+                    cursor.execute("SELECT 1").fetchone()
             except Exception:
                 pass
 

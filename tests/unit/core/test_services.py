@@ -26,12 +26,11 @@ class TestListAvailableDownloads:
         assert "message" in result
 
 
-@pytest.mark.ci_excluded
 class TestGetBookmarks:
     """Tests for get_bookmarks service method."""
 
     def test_raises_error_when_bookmarks_not_found(self, monkeypatch):
-        from chronicle_mcp import paths
+        from chronicle_mcp.core import bookmarks_service
 
         # Use a browser that definitely won't have bookmarks on this platform
         def mock_get_bookmark_path(browser):
@@ -44,7 +43,7 @@ class TestGetBookmarks:
                 return None
             return None
 
-        monkeypatch.setattr(paths, "get_bookmark_path", mock_get_bookmark_path)
+        monkeypatch.setattr(bookmarks_service, "get_bookmark_path", mock_get_bookmark_path)
 
         with pytest.raises(BrowserNotFoundError):
             HistoryService.get_bookmarks(browser="safari")
@@ -52,7 +51,7 @@ class TestGetBookmarks:
     def test_returns_dict_with_results(self, temp_dir, monkeypatch):
         import json
 
-        from chronicle_mcp import paths
+        from chronicle_mcp.core import bookmarks_service
 
         bookmark_file = temp_dir / "Bookmarks"
         bookmark_data = {
@@ -70,7 +69,7 @@ class TestGetBookmarks:
         def mock_get_bookmark_path(browser):
             return str(bookmark_file)
 
-        monkeypatch.setattr(paths, "get_bookmark_path", mock_get_bookmark_path)
+        monkeypatch.setattr(bookmarks_service, "get_bookmark_path", mock_get_bookmark_path)
 
         result = HistoryService.get_bookmarks(browser="chrome")
         assert isinstance(result, dict)
@@ -82,7 +81,7 @@ class TestGetBookmarks:
     def test_with_query_filter(self, temp_dir, monkeypatch):
         import json
 
-        from chronicle_mcp import paths
+        from chronicle_mcp.core import bookmarks_service
 
         bookmark_file = temp_dir / "Bookmarks"
         bookmark_data = {
@@ -101,7 +100,7 @@ class TestGetBookmarks:
         def mock_get_bookmark_path(browser):
             return str(bookmark_file)
 
-        monkeypatch.setattr(paths, "get_bookmark_path", mock_get_bookmark_path)
+        monkeypatch.setattr(bookmarks_service, "get_bookmark_path", mock_get_bookmark_path)
 
         result_with_filter = HistoryService.get_bookmarks(query="github", browser="chrome")
         result_all = HistoryService.get_bookmarks(browser="chrome")
@@ -109,19 +108,18 @@ class TestGetBookmarks:
         assert result_with_filter["count"] < result_all["count"]
 
 
-@pytest.mark.ci_excluded
 class TestGetDownloads:
     """Tests for get_downloads service method."""
 
     def test_raises_error_when_downloads_not_found(self, monkeypatch):
-        from chronicle_mcp import paths
+        from chronicle_mcp.core import bookmarks_service
 
         def mock_get_download_path(browser):
             if browser == "safari":
                 return None
             return None
 
-        monkeypatch.setattr(paths, "get_download_path", mock_get_download_path)
+        monkeypatch.setattr(bookmarks_service, "get_download_path", mock_get_download_path)
 
         with pytest.raises(BrowserNotFoundError):
             HistoryService.get_downloads(browser="safari")
@@ -129,7 +127,7 @@ class TestGetDownloads:
     def test_returns_dict_with_results(self, temp_dir, monkeypatch):
         import sqlite3
 
-        from chronicle_mcp import paths
+        from chronicle_mcp.core import bookmarks_service
 
         db_path = temp_dir / "History"
         conn = sqlite3.connect(str(db_path))
@@ -161,7 +159,7 @@ class TestGetDownloads:
         def mock_get_download_path(browser):
             return str(db_path)
 
-        monkeypatch.setattr(paths, "get_download_path", mock_get_download_path)
+        monkeypatch.setattr(bookmarks_service, "get_download_path", mock_get_download_path)
 
         result = HistoryService.get_downloads(browser="chrome")
         assert isinstance(result, dict)
@@ -919,7 +917,6 @@ class TestWithConnectionErrorHandling:
         assert "Database operation failed" in str(exc_info.value)
 
 
-@pytest.mark.ci_excluded
 class TestFindDuplicateEntries:
     """Tests for find_duplicate_entries method."""
 
@@ -960,7 +957,7 @@ class TestFindDuplicateEntries:
 
         from chronicle_mcp.core.services import HistoryService
 
-        with patch.object(HistoryService, "_with_connection", return_value=[]):
+        with patch("chronicle_mcp.core.dedup_service.with_connection", return_value=[]):
             result = HistoryService.find_duplicate_entries(
                 browser="chrome",
                 similarity_threshold=0.9,
@@ -974,7 +971,6 @@ class TestFindDuplicateEntries:
         assert "total_entries_analyzed" in result
 
 
-@pytest.mark.ci_excluded
 class TestDeleteDuplicates:
     """Tests for delete_duplicates method."""
 
@@ -987,8 +983,10 @@ class TestDeleteDuplicates:
         """Test preview mode (confirm=False) returns preview structure."""
         from unittest.mock import patch
 
+        from chronicle_mcp.core.dedup_service import DedupService
+
         with patch.object(
-            HistoryService,
+            DedupService,
             "find_duplicate_entries",
             return_value={
                 "duplicate_groups": [],
@@ -1007,8 +1005,10 @@ class TestDeleteDuplicates:
         """Test confirm=True doesn't raise (actual deletion would be mocked)."""
         from unittest.mock import patch
 
+        from chronicle_mcp.core.dedup_service import DedupService
+
         with patch.object(
-            HistoryService,
+            DedupService,
             "find_duplicate_entries",
             return_value={
                 "duplicate_groups": [],

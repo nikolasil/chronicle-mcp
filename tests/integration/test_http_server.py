@@ -8,14 +8,12 @@ from starlette.testclient import TestClient
 
 from chronicle_mcp.protocols.http import app
 
-pytestmark = pytest.mark.ci_excluded
-
 
 class TestHTTPServerIntegration:
     """Integration tests for HTTP REST API server."""
 
     @pytest.fixture(autouse=True)
-    def setup_server(self):
+    def setup_server(self, mock_chrome_path):
         """Set up test client for each test."""
         self.client = TestClient(app)
         yield
@@ -210,7 +208,7 @@ class TestHTTPServerErrorHandling:
     """Tests for HTTP server error handling."""
 
     @pytest.fixture(autouse=True)
-    def setup_server(self):
+    def setup_server(self, mock_chrome_path):
         """Set up test client for each test."""
         self.client = TestClient(app)
         yield
@@ -266,7 +264,7 @@ class TestHTTPServerCORS:
     """Tests for CORS configuration."""
 
     @pytest.fixture(autouse=True)
-    def setup_server(self):
+    def setup_server(self, mock_chrome_path):
         """Set up test client for each test."""
         self.client = TestClient(app)
         yield

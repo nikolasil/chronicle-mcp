@@ -114,60 +114,34 @@ def get_history_connection(
 
     temp_path = get_temp_filename(browser_lower)
 
+    # Only the copy/open step is retried. The body must be yielded to exactly once.
     for attempt in range(max_retries):
         try:
             logger.debug(f"Copying {browser} history to temp file: {temp_path}")
             shutil.copy2(history_path, temp_path)
-
             conn = sqlite3.connect(temp_path)
-            try:
-                yield conn
-            except sqlite3.OperationalError as e:
-                if "locked" in str(e).lower():
-                    conn.close()
-                    cleanup_temp_file(temp_path)
-                    if attempt < max_retries - 1:
-                        delay = retry_delay * (2**attempt)
-                        logger.debug(
-                            f"Database locked, retrying in {delay}s (attempt {attempt + 1}/{max_retries})"
-                        )
-                        time.sleep(delay)
-                        continue
-                    raise DatabaseLockedError(browser_lower, history_path) from e
-                raise
-            finally:
-                conn.close()
-                cleanup_temp_file(temp_path)
-            return
-
-        except PermissionDeniedError:
-            raise
+            break
         except OSError as e:
+            cleanup_temp_file(temp_path)
             if "permission" in str(e).lower():
                 raise PermissionDeniedError(browser_lower, history_path) from e
-            cleanup_temp_file(temp_path)
-            if attempt < max_retries - 1:
-                delay = retry_delay * (2**attempt)
-                logger.debug(
-                    f"OS error, retrying in {delay}s (attempt {attempt + 1}/{max_retries}): {e}"
-                )
-                time.sleep(delay)
-                continue
-            raise ConnectionError(
-                f"Failed to access {browser} history: {e}",
-                browser=browser_lower,
-                details=str(e),
-            ) from e
-        except Exception as e:
-            cleanup_temp_file(temp_path)
-            if attempt < max_retries - 1:
-                delay = retry_delay * (2**attempt)
-                logger.debug(
-                    f"Unexpected error, retrying in {delay}s (attempt {attempt + 1}/{max_retries}): {e}"
-                )
-                time.sleep(delay)
-                continue
-            raise
+            if attempt == max_retries - 1:
+                raise ConnectionError(
+                    f"Failed to access {browser} history: {e}",
+                    browser=browser_lower,
+                    details=str(e),
+                ) from e
+            time.sleep(retry_delay * (2**attempt))
+
+    try:
+        yield conn
+    except sqlite3.OperationalError as e:
+        if "locked" in str(e).lower():
+            raise DatabaseLockedError(browser_lower, history_path) from e
+        raise
+    finally:
+        conn.close()
+        cleanup_temp_file(temp_path)
 
 
 def execute_with_connection(browser: str, func: Callable[[sqlite3.Connection], Any]) -> Any:
