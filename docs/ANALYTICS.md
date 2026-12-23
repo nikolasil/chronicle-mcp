@@ -406,7 +406,7 @@ These features are available as MCP tools:
 |------|-------------|
 | `analyze_productivity` | Get productivity score and recommendations |
 | `compare_time_periods` | Compare browsing between two date ranges |
-| `suggest_categories` | Suggest categories for uncategorized URLs |
+| `suggest_categories` | List pages that have no category |
 | `export_visualization` | Export Chart.js compatible data |
 | `generate_insights_report` | Create comprehensive browsing report |
 | `find_duplicate_history` | Find potential duplicate URLs |
@@ -416,6 +416,6 @@ These features are available as MCP tools:
 
 ## See Also
 
-- [Advanced Search](advanced_search.md)
+- [Advanced Search](ADVANCED_SEARCH.md)
 - [Architecture](ARCHITECTURE.md)
 - [CLI Reference](CLI.md)

@@ -1,6 +1,6 @@
 # ChronicleMCP
 
-<div align="center">
+<div align="center" markdown>
 
 **Secure, local-first Model Context Protocol (MCP) server for browser history**
 

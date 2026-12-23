@@ -77,3 +77,6 @@ chronicle_temp_history
 ehthumbs.db
 Thumbs.db
 opencode.json
+
+# Built documentation
+/site/

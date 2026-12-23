@@ -98,11 +98,13 @@ unknown host names and cross-origin browser requests (see `allowed_hosts` and `a
 Once connected, ChronicleMCP provides these tools:
 
 ### Browser Management
+
 - `list_available_browsers` - List browsers with history data
 - `list_available_bookmarks` - List browsers with bookmarks
 - `list_available_downloads` - List browsers with downloads
 
 ### Search Operations
+
 - `search_history` - Search by keyword
 - `get_recent_history` - Recent browsing
 - `count_visits` - Count visits to a domain
@@ -113,15 +115,18 @@ Once connected, ChronicleMCP provides these tools:
 - `search_history_advanced` - Advanced search with regex/fuzzy
 
 ### History Management
+
 - `delete_history` - Preview matching entries (deletion is not supported)
 - `sync_history` - Copy history into a Chromium-family browser (experimental)
 - `export_history` - Export to CSV/JSON
 
 ### Bookmarks & Downloads
+
 - `get_bookmarks` - Get bookmarks
 - `get_downloads` - Get downloads
 
 ### Analytics
+
 - `compare_time_periods` - Compare browsing between periods
 - `analyze_productivity` - Productivity analysis
 - `suggest_categories` - List uncategorized pages
@@ -129,11 +134,13 @@ Once connected, ChronicleMCP provides these tools:
 - `generate_insights_report` - Comprehensive insights
 
 ### Real-time Subscriptions
+
 - `subscribe_to_history` - Register a subscription (no events are delivered)
 - `unsubscribe_from_history` - Unsubscribe
 - `get_subscription_status` - Get subscription status
 
 ### Deduplication
+
 - `find_duplicate_history` - Find duplicate entries
 - `delete_duplicate_history` - Preview duplicate removal (deletion is not supported)
 
@@ -174,6 +181,7 @@ Some systems require explicit permissions to access browser databases. Ensure yo
 ## Getting Help
 
 If you encounter issues:
+
 1. Check [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues
 2. Run `chronicle-mcp list-browsers` to verify detection
 3. Check the output of the server process
@@ -183,4 +191,4 @@ If you encounter issues:
 - [ARCHITECTURE.md](ARCHITECTURE.md) - Technical architecture
 - [API.md](API.md) - HTTP API reference
 - [CLI.md](CLI.md) - CLI commands
-- [SECURITY.md](../SECURITY.md) - Security policy
+- [SECURITY.md](https://github.com/nikolasil/chronicle-mcp/blob/main/SECURITY.md) - Security policy
