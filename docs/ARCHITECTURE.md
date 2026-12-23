@@ -98,16 +98,19 @@ chronicle-mcp/
 Thin adapters that handle protocol-specific concerns:
 
 #### CLI Interface (`chronicle_mcp/cli.py`)
+
 - Command-line parsing
 - Delegates to appropriate protocol
 - Process management (PID files, logging)
 
 #### MCP Protocol (`chronicle_mcp/protocols/mcp.py`)
+
 - FastMCP tool registration
 - MCP-specific error handling (returns string errors)
 - Calls HistoryService methods
 
 #### HTTP Protocol (`chronicle_mcp/protocols/http.py`)
+
 - Starlette route handlers
 - HTTP-specific error handling (returns JSONResponse with status codes)
 - Calls HistoryService methods
@@ -139,6 +142,7 @@ Each module handles a specific domain of functionality:
 
 ##### SearchService (`chronicle_mcp/core/search_service.py`)
 Handles all search-related operations:
+
 - `search_history()` - Keyword search
 - `get_recent_history()` - Recent visits
 - `count_visits()` - Domain visit counts
@@ -150,6 +154,7 @@ Handles all search-related operations:
 
 ##### AnalyticsService (`chronicle_mcp/core/analytics_service.py`)
 Handles analytics and insights:
+
 - `compare_time_periods()` - Compare browsing between periods
 - `analyze_productivity()` - Productivity scoring
 - `suggest_categories()` - URL categorization
@@ -158,32 +163,38 @@ Handles analytics and insights:
 
 ##### BrowserService (`chronicle_mcp/core/browser_service.py`)
 Handles browser listing:
+
 - `list_available_browsers()` - Browsers with history databases
 - `list_available_bookmarks()` - Browsers with bookmarks
 - `list_available_downloads()` - Browsers with downloads
 
 ##### BookmarksService (`chronicle_mcp/core/bookmarks_service.py`)
 Handles bookmarks and downloads:
+
 - `get_bookmarks()` - Get bookmarks with optional query filter
 - `get_downloads()` - Get download history with optional query filter
 
 ##### DedupService (`chronicle_mcp/core/dedup_service.py`)
 Handles history deduplication:
+
 - `find_duplicate_entries()` - Find duplicate URLs
 - `delete_duplicates()` - Preview removal only; deletion is not supported
 
 ##### DomainService (`chronicle_mcp/core/domain_service.py`)
 Handles domain-related operations:
+
 - `search_by_domain()` - Search within a host and its subdomains
 
 ##### HistoryService (`chronicle_mcp/core/history_service.py`)
 Handles history management:
+
 - `delete_history()` - Preview matching entries; deletion is not supported
 - `sync_history()` - Sync between browsers
 - `export_history()` - Export to CSV/JSON
 
 ##### SubscriptionService (`chronicle_mcp/core/subscription_service.py`)
 Records subscriptions; the servers publish no events:
+
 - `subscribe_to_history()` - Subscribe to changes
 - `unsubscribe_from_history()` - Unsubscribe
 - `get_subscription_status()` - Subscription info
@@ -203,6 +214,7 @@ def validate_limit(limit: int, min_val: int, max_val: int) -> int:
 ```
 
 **Functions:**
+
 - `validate_browser()` - Browser name validation
 - `validate_query()` - Query string validation
 - `validate_limit()` - Numeric limit validation
@@ -227,6 +239,7 @@ def format_search_results(rows, query, format_type) -> str:
 ```
 
 **Functions:**
+
 - `format_search_results()` - Search results formatting
 - `format_recent_results()` - Recent history formatting
 - `format_domain_visits()` - Visit count formatting
@@ -535,5 +548,5 @@ from chronicle_mcp.core import HistoryService
 - [CLI Reference](CLI.md)
 - [API Documentation](API.md)
 - [Installation Guide](INSTALL.md)
-- [Contributing Guide](../CONTRIBUTING.md)
+- [Contributing Guide](https://github.com/nikolasil/chronicle-mcp/blob/main/CONTRIBUTING.md)
 - [GitHub Repository](https://github.com/nikolasil/chronicle-mcp)

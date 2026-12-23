@@ -254,6 +254,7 @@ pkill -f chronicle-mcp
 **Cause:** PATH not configured
 
 **Solution:**
+
 - Ensure pip's bin directory is in PATH
 - Or use `python -m chronicle_mcp` instead
 

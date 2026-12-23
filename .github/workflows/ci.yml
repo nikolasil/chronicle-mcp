@@ -221,7 +221,7 @@ jobs:
         if: env.has_results == 'true'
         run: |
           echo "### Benchmark Results" >> $GITHUB_STEP_SUMMARY
-          echo "View full results at: https://nikolasil.github.io/chronicle-mcp/" >> $GITHUB_STEP_SUMMARY
+          echo "View full results at: https://nikolasil.github.io/chronicle-mcp/dev/bench/" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo '```json' >> $GITHUB_STEP_SUMMARY
           python -c "import json; d=json.load(open('benchmark.json')); print(json.dumps({'testsuites': d.get('testsuites', [])[:3]}, indent=2))" >> $GITHUB_STEP_SUMMARY

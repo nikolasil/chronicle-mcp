@@ -103,6 +103,7 @@ chronicle-mcp http --host 0.0.0.0 --port 8080 --browser chrome --daemon
 ### Daemon Mode
 
 When running in daemon mode:
+
 - A PID file `chronicle-mcp-<port>.pid` is created in the system temporary directory
 - Logs are written to `chronicle-mcp-<port>.log` in the same directory
 - Daemon mode is not available in the standalone binaries

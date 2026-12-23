@@ -81,7 +81,7 @@ docs-serve:
 	mkdocs serve -a localhost:8000
 
 docs-clean:
-	mkdocs build --clean_site
+	rm -rf site
 
 build:
 	python -m build

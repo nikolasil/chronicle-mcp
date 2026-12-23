@@ -57,6 +57,7 @@ pip install -e .
 **Problem:** `BrowserNotFoundError: Could not find chrome history`
 
 **Possible Causes:**
+
 1. Browser is not installed
 2. Browser path is non-standard
 3. No history data exists yet
@@ -77,6 +78,7 @@ chronicle-mcp list-browsers
 **Problem:** `BrowserPathNotFoundError: Could not find chrome history at ...`
 
 **Solution:**
+
 1. Verify Chrome/Edge is installed
 2. Ensure the browser has been run at least once
 3. Check that history database exists at the expected path
@@ -108,6 +110,7 @@ chronicle-mcp list-browsers
 **Cause:** The browser is currently open, preventing read access.
 
 **Solution:**
+
 1. Close the browser completely
 2. Wait a few seconds for the database to be released
 3. Try again
@@ -121,6 +124,7 @@ chronicle-mcp list-browsers
 **Solutions:**
 
 **Windows:**
+
 - Run as Administrator
 - Check file permissions on the History database file
 
@@ -134,6 +138,7 @@ sudo chown $USER:$USER ~/Library/Application\ Support/Google/Chrome/Default/Hist
 **Problem:** `DatabaseError: file is not a database` or `sqlite3.DatabaseError`
 
 **Solution:**
+
 1. ChronicleMCP creates temporary copies of the database, so corruption is rare
 2. Try closing all browser instances and restarting
 3. If the problem persists, the original database may be corrupted
@@ -155,17 +160,18 @@ chronicle-mcp list-browsers
 ```
 
 2. **Check file permissions:**
-   - Right-click on the History database file
-   - Properties → Security → Check permissions for your user
+    - Right-click on the History database file
+    - Properties → Security → Check permissions for your user
 
 3. **Check antivirus blocking:**
-   - Some antivirus software may block access to browser databases
+    - Some antivirus software may block access to browser databases
 
 ### WSL Permission Issues
 
 **Problem:** Running in WSL and getting permission errors
 
 **Solution:**
+
 - Ensure Windows files are mounted with correct permissions
 - Consider running ChronicleMCP directly on Windows instead
 
@@ -178,6 +184,7 @@ chronicle-mcp list-browsers
 **Problem:** Queries take very long to return results
 
 **Possible Causes:**
+
 1. Large history database (100K+ entries)
 2. Network-mounted filesystems
 3. Antivirus scanning
@@ -284,6 +291,7 @@ del %TEMP%\chronicle-mcp-8080.pid
 **Problem:** AI assistant doesn't see ChronicleMCP tools
 
 **Solution:**
+
 1. Verify MCP server is running in stdio mode:
 ```bash
 chronicle-mcp mcp
@@ -306,8 +314,8 @@ chronicle-mcp mcp --sse --host 127.0.0.1 --port 8080
 ```
 
 2. **Firewall settings:**
-   - Ensure localhost is allowed through firewall
-   - Check that port 8080 is not blocked
+    - Ensure localhost is allowed through firewall
+    - Check that port 8080 is not blocked
 
 ---
 
@@ -349,8 +357,8 @@ chronicle-mcp list-browsers
 ```
 
 2. **Check query syntax:**
-   - Try simple queries first: `{"query": "test"}`
-   - Avoid special characters unless using regex
+    - Try simple queries first: `{"query": "test"}`
+    - Avoid special characters unless using regex
 
 ---
 
@@ -376,6 +384,7 @@ chronicle-mcp version
 ### Report Issues
 
 When reporting bugs, include:
+
 1. Output of `chronicle-mcp version`
 2. Python version: `python --version`
 3. Operating system and version

@@ -1,10 +1,13 @@
 site_name: ChronicleMCP
+site_url: https://nikolasil.github.io/chronicle-mcp/
+site_description: Secure, local-first MCP server for browser history
 repo_url: https://github.com/nikolasil/chronicle-mcp
 edit_uri: edit/main/docs/
-canonical_url: https://nikolasil.github.io/chronicle-mcp/
 
 theme:
   name: material
+  # System fonts, so readers' browsers make no requests to Google Fonts
+  font: false
   palette:
     - scheme: default
       primary: indigo
@@ -19,65 +22,54 @@ theme:
         icon: material/brightness-4
         name: Switch to light mode
   features:
-    - navigation.instant
-    - navigation.trimming
     - navigation.sections
-    - navigation.expand
-    - toc.integrate
     - search.suggest
     - search.highlight
     - content.code.copy
 
 plugins:
-  - search:
-      lang:
-        - en
-  - mdxinclude:
-      enabled: false
-  - social:
-      enabled: true
-      cards: true
+  - search
 
 nav:
   - Home: index.md
-  - Installation:
+  - Getting Started:
       - Install: INSTALL.md
+      - MCP Clients: MCP_CLIENTS.md
+      - User Guide: USER_GUIDE.md
+      - CLI Reference: CLI.md
       - Browser Support: BROWSER_SUPPORT.md
-  - User Guide: USER_GUIDE.md
-  - CLI Reference: CLI.md
+      - Troubleshooting: TROUBLESHOOTING.md
   - HTTP API:
       - Overview: API_INDEX.md
+      - Reference: API.md
       - Endpoints: API_ENDPOINTS.md
       - Examples: API_EXAMPLES.md
-  - Advanced Search: ADVANCED_SEARCH.md
-  - Analytics: ANALYTICS.md
-  - Architecture: ARCHITECTURE.md
-  - Troubleshooting: TROUBLESHOOTING.md
+  - Features:
+      - Advanced Search: ADVANCED_SEARCH.md
+      - Analytics: ANALYTICS.md
+      - Subscriptions: REALTIME.md
+      - Webhooks: WEBHOOKS.md
+      - Cache: CACHE.md
   - Security: SECURITY_HARDENING.md
+  - Architecture: ARCHITECTURE.md
+  # Written to the gh-pages branch by the benchmark job in ci.yml
+  - Benchmarks: https://nikolasil.github.io/chronicle-mcp/dev/bench/
 
 markdown_extensions:
-  - pymdownx.highlight:
-      anchor_linenums: true
+  - pymdownx.highlight
   - pymdownx.inlinehilite
-  - pymdownx.snippets
   - pymdownx.superfences
   - admonition
-  - pymdownx.details
-  - pymdownx.mark
   - attr_list
   - md_in_html
   - tables
-
-extra:
-  social:
-    - icon: fontawesome/brands/github
-      link: https://github.com/nikolasil/chronicle-mcp
-    - icon: fontawesome/brands/python
-      link: https://pypi.org/project/chronicle-mcp
+  - toc:
+      permalink: true
 
 extra_css:
   - stylesheets/extra.css
 
-watch:
-  - chronicle_mcp
-  - docs
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
