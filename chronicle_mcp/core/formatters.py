@@ -6,8 +6,41 @@ into various output formats (markdown, JSON, CSV).
 
 import csv
 import json
+import re
 from io import StringIO
 from typing import Any
+
+_MARKDOWN_SPECIALS = re.compile(r"([\\`*_\[\]<>])")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _markdown_text(value: str | None) -> str:
+    """Make a page title or filename safe to embed in markdown.
+
+    These come from web pages, so a newline could otherwise forge extra results.
+    """
+    text = " ".join((value or "").split())
+    if not text:
+        return "(untitled)"
+    return _MARKDOWN_SPECIALS.sub(r"\\\1", text)
+
+
+def _markdown_url(url: str | None) -> str:
+    return "".join((url or "").splitlines())
+
+
+def escape_csv_cell(value: str) -> str:
+    """Stop spreadsheets from evaluating a cell as a formula.
+
+    Args:
+        value: Cell text taken from browser data
+
+    Returns:
+        The value, prefixed with a single quote if it starts like a formula
+    """
+    if value and value.startswith(_CSV_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
 
 
 def format_search_results(
@@ -31,7 +64,10 @@ def format_search_results(
         return json.dumps({"results": items, "count": len(items)})
 
     # Markdown format
-    results = [f"- **{title}**\n  URL: {url}\n  Timestamp: {ts}" for title, url, ts in rows]
+    results = [
+        f"- **{_markdown_text(title)}**\n  URL: {_markdown_url(url)}\n  Timestamp: {ts}"
+        for title, url, ts in rows
+    ]
     return "\n\n".join(results)
 
 
@@ -56,7 +92,10 @@ def format_recent_results(
         return f"No history found in the last {hours} hours"
 
     # Markdown format
-    results = [f"- **{title}**\n  URL: {url}\n  Timestamp: {ts}" for title, url, ts in rows]
+    results = [
+        f"- **{_markdown_text(title)}**\n  URL: {_markdown_url(url)}\n  Timestamp: {ts}"
+        for title, url, ts in rows
+    ]
     return f"History from last {hours} hours:\n\n" + "\n\n".join(results)
 
 
@@ -120,7 +159,10 @@ def format_most_visited_pages(
         return "No page data found"
 
     # Markdown format
-    results = [f"- **{title}**\n  URL: {url}\n  Visits: {visits}" for title, url, visits in pages]
+    results = [
+        f"- **{_markdown_text(title)}**\n  URL: {_markdown_url(url)}\n  Visits: {visits}"
+        for title, url, visits in pages
+    ]
     return "Most visited pages:\n\n" + "\n\n".join(results)
 
 
@@ -154,7 +196,10 @@ def format_domain_search_results(
 
     # Markdown format
     search_desc = f"'{query}' in {domain}" if query else domain
-    results = [f"- **{title}**\n  URL: {url}\n  Timestamp: {ts}" for title, url, ts in rows]
+    results = [
+        f"- **{_markdown_text(title)}**\n  URL: {_markdown_url(url)}\n  Timestamp: {ts}"
+        for title, url, ts in rows
+    ]
     return f"History for {search_desc}:\n\n" + "\n\n".join(results)
 
 
@@ -191,7 +236,10 @@ def format_advanced_search_results(
         return f"No history found for: {query}"
 
     # Markdown format
-    results = [f"- **{title}**\n  URL: {url}\n  Timestamp: {ts}" for title, url, ts in rows]
+    results = [
+        f"- **{_markdown_text(title)}**\n  URL: {_markdown_url(url)}\n  Timestamp: {ts}"
+        for title, url, ts in rows
+    ]
     return "\n\n".join(results)
 
 
@@ -236,7 +284,12 @@ def format_export(rows: list[dict[str, Any]], format_type: str = "csv") -> str:
         if rows:
             writer = csv.DictWriter(output, fieldnames=["title", "url", "timestamp"])
             writer.writeheader()
-            writer.writerows(rows)
+            for row in rows:
+                safe = dict(row)
+                for key in ("title", "url"):
+                    if key in safe:
+                        safe[key] = escape_csv_cell(safe[key])
+                writer.writerow(safe)
         return output.getvalue()
 
     elif format_type == "json":
@@ -356,7 +409,9 @@ def format_bookmarks(bookmarks: list[tuple[str, str]], format_type: str = "markd
         items = [{"title": title, "url": url} for title, url in bookmarks]
         return json.dumps({"bookmarks": items, "count": len(items)})
 
-    results = [f"- **{title}**\n  URL: {url}" for title, url in bookmarks]
+    results = [
+        f"- **{_markdown_text(title)}**\n  URL: {_markdown_url(url)}" for title, url in bookmarks
+    ]
     return "\n\n".join(results)
 
 
@@ -380,6 +435,7 @@ def format_downloads(downloads: list[tuple[str, str, str]], format_type: str = "
         return json.dumps({"downloads": items, "count": len(items)})
 
     results = [
-        f"- **{filename}**\n  URL: {url}\n  Timestamp: {ts}" for filename, url, ts in downloads
+        f"- **{_markdown_text(filename)}**\n  URL: {_markdown_url(url)}\n  Timestamp: {ts}"
+        for filename, url, ts in downloads
     ]
     return "\n\n".join(results)

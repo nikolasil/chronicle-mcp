@@ -6,6 +6,7 @@ It handles productivity analysis, category suggestions, and visualization export
 
 import csv
 import logging
+from datetime import datetime, timedelta, timezone
 from io import StringIO
 from typing import Any
 
@@ -14,7 +15,6 @@ from chronicle_mcp.core.categories import (
     CATEGORY_DESCRIPTIONS,
     CATEGORY_PATTERNS,
     calculate_productivity_score,
-    categorize_url,
     generate_recommendations,
     get_category_breakdown,
 )
@@ -33,11 +33,38 @@ from chronicle_mcp.database import (
     get_uncategorized_urls,
     get_visit_patterns_by_hour,
 )
-from chronicle_mcp.database import (
-    get_top_domains as db_get_top_domains,
+from chronicle_mcp.database.analytics_helpers import (
+    get_stats_for_period,
+    get_top_domains_for_period,
 )
+from chronicle_mcp.database.timestamps import parse_date_bounds
 
 logger = logging.getLogger(__name__)
+
+PERIOD_DAYS = {"day": 1, "week": 7, "month": 30}
+
+
+def _period_start(period: str, default: str) -> datetime:
+    """Start of the rolling window for a period name; unknown names use default."""
+    days = PERIOD_DAYS.get(str(period).lower(), PERIOD_DAYS[default])
+    return datetime.now(timezone.utc) - timedelta(days=days)
+
+
+def _optional_bounds(
+    start_date: str | None, end_date: str | None
+) -> tuple[datetime | None, datetime | None]:
+    """Validate and parse a date range of which either side may be omitted."""
+    # An empty string counts as omitted
+    first = None if start_date == "" else start_date
+    last = None if end_date == "" else end_date
+    if first is None and last is None:
+        return None, None
+
+    low = first if first is not None else last
+    high = last if last is not None else first
+    assert low is not None and high is not None
+    start, end = parse_date_bounds(*validate_date_range(low, high))
+    return (start if first is not None else None), (end if last is not None else None)
 
 
 def get_browser_stats(
@@ -72,6 +99,8 @@ def compare_time_periods(
 ) -> dict[str, Any]:
     """Compare browsing statistics between two time periods.
 
+    Visit counts are lifetime visits of pages last visited in a period.
+
     Args:
         start_date1: Start date of first period (ISO format)
         end_date1: End date of first period (ISO format)
@@ -80,11 +109,12 @@ def compare_time_periods(
         browser: Browser to analyze
 
     Returns:
-        Dictionary with comparison data for both periods
+        Dictionary with comparison data for both periods. The top-level
+        category_breakdown covers pages in either period.
     """
     browser_lower = validate_browser(browser)
-    validate_date_range(start_date1, end_date1)
-    validate_date_range(start_date2, end_date2)
+    bounds1 = parse_date_bounds(*validate_date_range(start_date1, end_date1))
+    bounds2 = parse_date_bounds(*validate_date_range(start_date2, end_date2))
 
     period1_stats = with_connection(
         browser_lower,
@@ -96,9 +126,12 @@ def compare_time_periods(
         lambda conn: get_hourly_stats_for_period(conn, start_date2, end_date2),
     )
 
-    category_stats = with_connection(
-        browser_lower,
-        lambda conn: get_category_stats(conn, CATEGORY_PATTERNS),
+    category_stats1, category_stats2, category_stats = (
+        with_connection(
+            browser_lower,
+            lambda conn: get_category_stats(conn, CATEGORY_PATTERNS, periods),
+        )
+        for periods in ([bounds1], [bounds2], [bounds1, bounds2])
     )
 
     total_delta = period2_stats["total_visits"] - period1_stats["total_visits"]
@@ -116,6 +149,7 @@ def compare_time_periods(
             "total_visits": period1_stats["total_visits"],
             "unique_urls": period1_stats["unique_urls"],
             "top_domains": period1_stats.get("top_domains", []),
+            "category_breakdown": category_stats1,
         },
         "period2": {
             "start": start_date2,
@@ -123,6 +157,7 @@ def compare_time_periods(
             "total_visits": period2_stats["total_visits"],
             "unique_urls": period2_stats["unique_urls"],
             "top_domains": period2_stats.get("top_domains", []),
+            "category_breakdown": category_stats2,
         },
         "changes": {
             "total_visits_delta": total_delta,
@@ -141,25 +176,32 @@ def analyze_productivity(
 ) -> dict[str, Any]:
     """Analyze browsing productivity.
 
+    Without dates all history is analyzed. With dates, visit counts are
+    lifetime visits of pages last visited in the range.
+
     Args:
         start_date: Optional start date (ISO format)
-        end_date: Optional end date (ISO format)
+        end_date: Optional end date (ISO format); a date covers the whole day
         browser: Browser to analyze
 
     Returns:
         Dictionary with productivity score, breakdown, and recommendations
     """
     browser_lower = validate_browser(browser)
+    start, end = _optional_bounds(start_date, end_date)
+    periods = None if start is None and end is None else [(start, end)]
 
     category_stats = with_connection(
         browser_lower,
-        lambda conn: get_category_stats(conn, CATEGORY_PATTERNS),
+        lambda conn: get_category_stats(conn, CATEGORY_PATTERNS, periods),
     )
 
     breakdown = get_category_breakdown(category_stats)
     score, grade = calculate_productivity_score(category_stats)
 
-    top_domains = with_connection(browser_lower, lambda conn: db_get_top_domains(conn, 10))
+    top_domains = with_connection(
+        browser_lower, lambda conn: get_top_domains_for_period(conn, 10, start, end)
+    )
 
     recommendations = generate_recommendations(category_stats, top_domains)
 
@@ -180,14 +222,17 @@ def suggest_categories(
     browser: str = "chrome",
     limit: int = 20,
 ) -> dict[str, Any]:
-    """Suggest categories for uncategorized URLs.
+    """List the most visited web pages that have no category.
+
+    No category is guessed: suggested_category is always None, leaving the
+    choice to the caller.
 
     Args:
         browser: Browser to analyze
-        limit: Maximum number of suggestions
+        limit: Maximum number of pages
 
     Returns:
-        Dictionary with uncategorized URLs that could be categorized
+        Dictionary with uncategorized URLs, most visited first
     """
     browser_lower = validate_browser(browser)
     limit_val = validate_limit(limit, 1, 100)
@@ -197,18 +242,15 @@ def suggest_categories(
         lambda conn: get_uncategorized_urls(conn, CATEGORY_PATTERNS, limit_val),
     )
 
-    suggestions = []
-    for title, url, visit_count in uncategorized:
-        category = categorize_url(url)
-        if category:
-            suggestions.append(
-                {
-                    "title": title,
-                    "url": url,
-                    "visit_count": visit_count,
-                    "suggested_category": category,
-                }
-            )
+    suggestions = [
+        {
+            "title": title,
+            "url": url,
+            "visit_count": visit_count,
+            "suggested_category": None,
+        }
+        for title, url, visit_count in uncategorized
+    ]
 
     return {
         "uncategorized": suggestions,
@@ -224,26 +266,34 @@ def export_visualization(
 ) -> dict[str, Any]:
     """Export data formatted for visualization.
 
+    Covers pages last visited in the period, counting their lifetime visits.
+
     Args:
         format_type: 'chart_json' for Chart.js or 'csv'
-        period: Time period - 'day', 'week', or 'month'
+        period: 'day', 'week', or 'month' (last 1, 7 or 30 days); other values
+            mean 'month'
         browser: Browser to export from
 
     Returns:
         Dictionary with visualization-ready data
     """
     browser_lower = validate_browser(browser)
+    start = _period_start(period, "month")
 
     category_stats = with_connection(
         browser_lower,
-        lambda conn: get_category_stats(conn, CATEGORY_PATTERNS),
+        lambda conn: get_category_stats(conn, CATEGORY_PATTERNS, [(start, None)]),
     )
 
     breakdown = get_category_breakdown(category_stats)
 
-    visit_patterns = with_connection(browser_lower, lambda conn: get_visit_patterns_by_hour(conn))
+    visit_patterns = with_connection(
+        browser_lower, lambda conn: get_visit_patterns_by_hour(conn, start)
+    )
 
-    top_domains = with_connection(browser_lower, lambda conn: db_get_top_domains(conn, 10))
+    top_domains = with_connection(
+        browser_lower, lambda conn: get_top_domains_for_period(conn, 10, start)
+    )
 
     if format_type == "csv":
         output = StringIO()
@@ -336,8 +386,11 @@ def generate_insights_report(
 ) -> dict[str, Any]:
     """Generate comprehensive browsing insights report.
 
+    Covers pages last visited in the period, counting their lifetime visits.
+
     Args:
-        period: Time period - 'day', 'week', or 'month'
+        period: 'day', 'week', or 'month' (last 1, 7 or 30 days); other values
+            mean 'week'
         browser: Browser to analyze
         format_type: 'markdown' for text or 'json' for data
 
@@ -346,9 +399,13 @@ def generate_insights_report(
     """
     browser_lower = validate_browser(browser)
 
-    stats = with_connection(browser_lower, db_get_browser_stats)
-    productivity = analyze_productivity(browser=browser_lower)
-    top_domains = with_connection(browser_lower, lambda conn: db_get_top_domains(conn, 5))
+    start = _period_start(period, "week")
+
+    stats = with_connection(browser_lower, lambda conn: get_stats_for_period(conn, start))
+    productivity = analyze_productivity(start_date=start.isoformat(), browser=browser_lower)
+    top_domains = with_connection(
+        browser_lower, lambda conn: get_top_domains_for_period(conn, 5, start)
+    )
 
     insights_parts = [
         f"# Browsing Insights Report ({period})",
@@ -356,7 +413,7 @@ def generate_insights_report(
         f"\n**Total Visits:** {stats.get('total_visits', 0)}",
         f"\n**Unique URLs:** {stats.get('unique_urls', 0)}",
         "\n## Productivity",
-        f"\n**Score:** {productivity['productivity_score']}/100 ({productivity['grade']}",
+        f"\n**Score:** {productivity['productivity_score']}/100 ({productivity['grade']})",
     ]
 
     for category, data in productivity.get("category_breakdown", {}).items():
