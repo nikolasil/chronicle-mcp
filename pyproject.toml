@@ -60,6 +60,7 @@ chronicle-mcp = "chronicle_mcp.cli:cli"
 
 [project.urls]
 Homepage = "https://github.com/nikolasil/chronicle-mcp"
+Documentation = "https://nikolasil.github.io/chronicle-mcp/"
 Repository = "https://github.com/nikolasil/chronicle-mcp"
 Issues = "https://github.com/nikolasil/chronicle-mcp/issues"
 
