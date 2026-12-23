@@ -10,7 +10,7 @@ def sanitize_url(url: str) -> str:
     try:
         parsed = urlparse(url)
     except ValueError:
-        # Unparseable: drop everything that could carry a credential.
+        # Unparsable: drop everything that could carry a credential.
         return re.split(r"[?#]", url)[0]
 
     safe_query = _strip_sensitive_params(parsed.query)

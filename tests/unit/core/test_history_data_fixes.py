@@ -156,14 +156,14 @@ class TestSearch:
     def test_fuzzy_applies_exclusions(self, chrome_conn):
         results = search_history_advanced(
             chrome_conn,
-            "Evil pyhton",
+            "Evil pythxn",
             exclude_domains=["evil.com"],
             use_fuzzy=True,
         )
         assert titles(results) == ["Alpha python"]
 
     def test_fuzzy_matches_a_typo(self, chrome_conn):
-        results = search_with_fuzzy(chrome_conn, "Evil pyhton", threshold=0.8)
+        results = search_with_fuzzy(chrome_conn, "Evil pythxn", threshold=0.8)
         assert [(row[0], row[3]) for row in results] == [("Evil python", 0.909)]
 
     def test_regex_finds_matches_older_than_limit_times_three(self, tmp_path, db):
@@ -215,7 +215,7 @@ class TestFirefox:
 
     def test_regex_fuzzy_advanced_and_most_visited(self, firefox_conn):
         assert titles(search_with_regex(firefox_conn, "python")) == ["Python docs"]
-        assert titles(search_with_fuzzy(firefox_conn, "Pyhton docs", 0.8)) == ["Python docs"]
+        assert titles(search_with_fuzzy(firefox_conn, "Pythxn docs", 0.8)) == ["Python docs"]
         assert titles(search_history_advanced(firefox_conn, "python")) == ["Python docs"]
         assert titles(get_most_visited_pages(firefox_conn)) == ["Python docs"]
 

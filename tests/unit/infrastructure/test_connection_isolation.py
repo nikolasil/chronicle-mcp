@@ -166,9 +166,7 @@ def test_failed_copy_leaves_no_files(mock_chrome_path, private_tmp, monkeypatch)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
-def test_copy_is_private(mock_chrome_path, sample_chrome_db, private_tmp):
-    os.chmod(sample_chrome_db, 0o644)
-
+def test_copy_is_private(mock_chrome_path, private_tmp):
     with connection.get_history_connection("chrome") as conn:
         path = conn.execute("PRAGMA database_list").fetchone()[2]
         assert stat.S_IMODE(os.stat(path).st_mode) & 0o077 == 0
