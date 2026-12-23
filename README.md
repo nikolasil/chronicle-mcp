@@ -4,6 +4,8 @@
 
 **Secure, local-first Model Context Protocol (MCP) server for browser history**
 
+**[📖 Read the documentation](https://nikolasil.github.io/chronicle-mcp/)**
+
 [![PyPI Version](https://img.shields.io/pypi/v/chronicle-mcp)](https://pypi.org/project/chronicle-mcp/)
 [![License](https://img.shields.io/pypi/l/chronicle-mcp)](https://opensource.org/licenses/MIT/)
 [![Tests](https://img.shields.io/github/actions/workflow/status/nikolasil/chronicle-mcp/ci.yml?label=tests)](https://github.com/nikolasil/chronicle-mcp/actions)
@@ -625,7 +627,7 @@ curl http://localhost:8080/health
 
 Rate limits per client: 100 requests per minute by default, 30 for `/api/search`, `/api/recent` and
 `/api/count`, 10 for `/api/delete`. Health and metrics endpoints are exempt. See the
-[API reference](docs/API.md) for parameters, result limits and error codes.
+[API reference](https://nikolasil.github.io/chronicle-mcp/API/) for parameters, result limits and error codes.
 
 ---
 
