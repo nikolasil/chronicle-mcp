@@ -210,24 +210,22 @@ def test_search_history_with_results(sample_chrome_db):
 
 ## Release Process
 
-Releases are automated using GitHub Actions. The changelog is generated automatically from conventional commit messages using [git-cliff](https://git-cliff.org).
+The version is not taken from the tag: it must already be in the repository.
 
-### Making a Release
+1. In a pull request, set `version` in `pyproject.toml` and add a matching `## [X.Y.Z] - YYYY-MM-DD`
+   section to `CHANGELOG.md` (by hand, or drafted with [git-cliff](https://git-cliff.org))
+2. Merge it into `main`
+3. Wait for CI to pass on `main`
+4. Run `make release` on an up-to-date `main`, or `git tag vX.Y.Z && git push origin vX.Y.Z`
 
-1. Go to **Actions** → **Create Release** → **Run workflow**
-2. Enter the version number (e.g., `1.4.0`)
-3. Click **Run workflow**
-
-This will automatically:
-- Update version in `pyproject.toml`
-- Generate changelog from commit history
-- Commit and push changes
-- Create a Git tag (e.g., `v1.4.0`)
-- Trigger the full release workflow (builds, tests, PyPI publish, GitHub release)
+The tag starts the release workflow. It stops before building if the tag, `pyproject.toml` and the
+changelog disagree. Otherwise it runs the tests, builds the package and binaries, smoke-tests the
+binaries, pushes the container image, publishes to PyPI and creates the GitHub release. Do not upload
+to PyPI by hand.
 
 ### Commit Message Format
 
-Since changelogs are auto-generated, use conventional commits:
+Use conventional commits:
 
 | Type | Changelog Section |
 |------|-------------------|

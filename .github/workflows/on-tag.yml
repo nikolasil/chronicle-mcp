@@ -21,6 +21,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     outputs:
       version: ${{ steps.version.outputs.VERSION }}
+      is_pre_release: ${{ steps.version.outputs.IS_PRE_RELEASE }}
     steps:
       - name: Extract version from tag
         id: version
@@ -47,6 +48,20 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
+      - name: Check the tag matches pyproject.toml and CHANGELOG.md
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          PROJECT_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [[ "$PROJECT_VERSION" != "$VERSION" ]]; then
+            echo "::error::Tag v$VERSION does not match version $PROJECT_VERSION in pyproject.toml"
+            exit 1
+          fi
+          if ! grep -q "^## \[${VERSION//./\\.}\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section"
+            exit 1
+          fi
+
       - name: Get previous tag
         id: prev_tag
         run: |
@@ -60,30 +75,6 @@ jobs:
             echo "Changes since ${{ steps.prev_tag.outputs.PREV_TAG }}:"
             git log "${{ steps.prev_tag.outputs.PREV_TAG }}..$CURRENT_TAG" --oneline | head -20
           fi
-
-      - name: Update version in pyproject.toml
-        run: |
-          VERSION="${{ steps.version.outputs.VERSION }}"
-          sed -i "s/^version = \".*\"/version = \"$VERSION\"/" pyproject.toml
-
-      - name: Generate changelog with git-cliff
-        uses: orhun/git-cliff-action@v4
-        with:
-          config: cliff.toml
-          args: --verbose -u --tag "v${{ steps.version.outputs.VERSION }}" --prepend CHANGELOG.md
-        env:
-          GITHUB_REPO: ${{ github.repository }}
-
-      - name: Upload release files
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-files
-          path: |
-            pyproject.toml
-            CHANGELOG.md
-            cliff.toml
-            Formula/chronicle-mcp.rb
-          retention-days: 7
 
   test:
     needs: release
@@ -110,13 +101,6 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - name: Download release files
-        uses: actions/download-artifact@v8
-        with:
-          name: release-files
-          path: ./
-          merge-multiple: true
-
       - name: Checkout code
         uses: actions/checkout@v7
       - name: Set up Python
@@ -152,7 +136,7 @@ jobs:
             release_name: chronicle-mcp-macos
           - os: windows-latest
             artifact_name: chronicle-mcp-windows
-            release_name: chronicle-mcp-windows
+            release_name: chronicle-mcp-windows.exe
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -165,14 +149,13 @@ jobs:
       - name: Install dependencies
         run: |
           pip install pyinstaller
-          pip install --no-deps --no-build-isolation -e .
-          pip install click markdown pygments
+          pip install .
 
       - name: Build binary
         shell: bash
         run: |
-          pyinstaller --onefile --collect-all fastmcp --collect-all rich --collect-all chronicle_mcp --collect-all docket --collect-all fakeredis --collect-all lupa --collect-all click --collect-all markdown --collect-all pygments --name chronicle-mcp chronicle_mcp/__main__.py
-          mv dist/chronicle-mcp* dist/${{ matrix.release_name }}
+          pyinstaller --onefile --collect-all fastmcp --collect-all rich --collect-all chronicle_mcp --copy-metadata chronicle-mcp --name chronicle-mcp chronicle_mcp/__main__.py
+          mv dist/chronicle-mcp* "dist/${{ matrix.release_name }}"
 
       - name: Upload binary
         uses: actions/upload-artifact@v7
@@ -183,8 +166,8 @@ jobs:
 
   smoke-test-binaries:
     needs: build-binaries
-    continue-on-error: true
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -192,15 +175,12 @@ jobs:
           - os: ubuntu-latest
             artifact_name: chronicle-mcp-linux
             release_name: chronicle-mcp-linux
-            is_windows: false
           - os: macos-latest
             artifact_name: chronicle-mcp-macos
             release_name: chronicle-mcp-macos
-            is_windows: false
           - os: windows-latest
             artifact_name: chronicle-mcp-windows
-            release_name: chronicle-mcp-windows
-            is_windows: true
+            release_name: chronicle-mcp-windows.exe
     steps:
       - name: Download binary
         uses: actions/download-artifact@v8
@@ -210,36 +190,61 @@ jobs:
 
       - name: Test binary help and version
         shell: bash
+        env:
+          BINARY: ./binary/${{ matrix.release_name }}
         run: |
-          ext=""
-          if [[ '${{ matrix.is_windows }}' == 'true' ]]; then
-            ext=".exe"
-          fi
-          chmod +x ./binary/${{ matrix.release_name }}$ext
-          ./binary/${{ matrix.release_name }}$ext --help
-          ./binary/${{ matrix.release_name }}$ext version
+          chmod +x "$BINARY"
+          "$BINARY" --help
+          "$BINARY" version
 
-      - name: Test MCP server starts (non-Windows)
-        if: matrix.is_windows == false
+      - name: Test MCP server answers over stdio
         shell: bash
+        env:
+          BINARY: ./binary/${{ matrix.release_name }}
         run: |
-          timeout 5 ./binary/${{ matrix.release_name }} mcp 2>&1 || true
-          echo "Binary can start MCP mode"
+          request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}'
+          # stdin stays open for a while so the server can answer before it sees EOF
+          (echo "$request"; sleep 15) | "$BINARY" mcp > mcp.log
+          cat mcp.log
+          grep -q '"serverInfo"' mcp.log
+
+      - name: Test HTTP server answers
+        shell: bash
+        env:
+          BINARY: ./binary/${{ matrix.release_name }}
+        run: |
+          "$BINARY" http --port 18099 > server.log 2>&1 &
+          server=$!
+          healthy=false
+          deadline=$((SECONDS + 30))
+          while (( SECONDS < deadline )); do
+            if curl --fail --silent --show-error --max-time 2 http://127.0.0.1:18099/health; then
+              healthy=true
+              break
+            fi
+            sleep 1
+          done
+
+          set +e
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            # The one-file binary runs in a child process, so stop the whole tree
+            taskkill //F //T //PID "$(cat "/proc/$server/winpid")"
+          else
+            kill "$server"
+          fi
+          wait "$server"
+          set -e
+
+          cat server.log
+          if [[ "$healthy" != "true" ]]; then
+            echo "::error::The HTTP server did not answer /health within 30 seconds"
+            exit 1
+          fi
 
   build-container:
-    needs: [test, smoke-test-binaries, release]
+    needs: [release, test, build-package, smoke-test-binaries]
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ needs.release.outputs.version }}
-      is_pre_release: ${{ needs.release.outputs.is_pre_release }}
     steps:
-      - name: Download release files
-        uses: actions/download-artifact@v8
-        with:
-          name: release-files
-          path: ./
-          merge-multiple: true
-
       - name: Checkout code
         uses: actions/checkout@v7
 
@@ -259,7 +264,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ needs.release.outputs.is_pre_release != 'true' }}
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v4
@@ -279,8 +284,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # Signing is best effort: nothing depends on this job
   sign-container:
-    needs: build-container
+    needs: [release, build-container]
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
@@ -293,15 +299,21 @@ jobs:
         with:
           cosign-release: 'v2.2.0'
 
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Sign container image
         env:
           COSIGN_YES: "true"
         run: |
-          cosign sign --yes ghcr.io/${{ github.repository }}:${{ needs.build-container.outputs.version }}
+          cosign sign --yes ghcr.io/${{ github.repository }}:${{ needs.release.outputs.version }}
 
   publish:
-    needs: [release, build-package, build-binaries, smoke-test-binaries, build-container, sign-container]
-    if: always()
+    needs: [release, build-package, build-binaries, smoke-test-binaries, build-container]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -309,7 +321,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v${{ needs.build-container.outputs.version }}
+          ref: v${{ needs.release.outputs.version }}
           fetch-depth: 0
 
       - name: Download package
@@ -333,14 +345,13 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ needs.build-container.outputs.version }}
+          tag_name: v${{ needs.release.outputs.version }}
           files: |
             release-artifacts/*
             dist/*.whl
             dist/*.tar.gz
-            syft-sbom.json
           draft: false
-          prerelease: ${{ needs.build-container.outputs.is_pre_release }}
+          prerelease: ${{ needs.release.outputs.is_pre_release }}
           generate_release_notes: true
 
   summary:
@@ -349,7 +360,7 @@ jobs:
     steps:
       - name: Summary
         run: |
-          VERSION="${{ needs.build-container.outputs.version }}"
+          VERSION="${{ needs.release.outputs.version }}"
           echo "## Release v$VERSION Complete"
           echo "- PyPI: Published"
           echo "- GitHub Release: Created"

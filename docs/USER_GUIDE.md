@@ -49,7 +49,8 @@ pipx install chronicle-mcp
 
 ```bash
 docker pull ghcr.io/nikolasil/chronicle-mcp:latest
-docker run -p 8080:8080 ghcr.io/nikolasil/chronicle-mcp
+docker run -p 127.0.0.1:8080:8080 ghcr.io/nikolasil/chronicle-mcp
+# To read your history, mount it as described in INSTALL.md
 ```
 
 ### From Source
@@ -129,13 +130,13 @@ get_recent_history(
 
 ### search_by_domain
 
-Search within specific domain(s).
+Search within a domain. It matches the host and its subdomains, not text elsewhere in the URL.
 
 ```python
 search_by_domain(
     domain: str,             # Domain to search
     query: str = None,       # Optional search term
-    limit: int = 20,
+    limit: int = 20,         # 1-100
     browser: str = "chrome",
     exclude_domains: list[str] = None  # Domains to exclude
 )
@@ -143,14 +144,15 @@ search_by_domain(
 
 ### delete_history
 
-Delete history entries matching a query.
+Preview the entries matching a query. Deletion is not supported: nothing is ever deleted, and
+`confirm=True` returns an error. Use the browser's own "clear browsing data".
 
 ```python
 delete_history(
     query: str,
-    limit: int = 100,
+    limit: int = 100,        # 1-500
     browser: str = "chrome",
-    confirm: bool = False    # Must be True to actually delete
+    confirm: bool = False    # True always fails
 )
 ```
 
@@ -205,7 +207,8 @@ export_history(
 
 ### sync_history
 
-Sync history between browsers.
+Copy history between browsers (experimental). A real sync writes only to Chromium-family targets,
+which must be closed, and writes page entries but no individual visits.
 
 ```python
 sync_history(
@@ -296,6 +299,8 @@ get_downloads(
 | POST | `/api/export` | Export history |
 | POST | `/api/stats` | Browser statistics |
 
+There is no authentication. See the [API reference](API.md) for all endpoints.
+
 ### Example Requests
 
 ```bash
@@ -312,7 +317,7 @@ curl -X POST http://localhost:8080/api/recent \
 # Export to JSON
 curl -X POST http://localhost:8080/api/export \
   -H "Content-Type: application/json" \
-  -d '{"format": "json", "limit": 1000}'
+  -d '{"format_type": "json", "limit": 1000}'
 ```
 
 ---
@@ -323,30 +328,26 @@ curl -X POST http://localhost:8080/api/export \
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `CHRONICLE_PORT` | Default port | `8080` |
-| `CHRONICLE_HOST` | Default host | `127.0.0.1` |
-| `CHRONICLE_BROWSER` | Default browser | `chrome` |
+| `CHRONICLE_PORT` | Server port | `8080` |
+| `CHRONICLE_HOST` | Server host | `127.0.0.1` |
+| `CHRONICLE_BROWSER` | Default browser of the `http` server | `chrome` |
 | `CHRONICLE_LOG_LEVEL` | Log level | `INFO` |
-| `CHRONICLE_CACHE_TTL` | Cache TTL in seconds | `300` |
+| `CHRONICLE_ALLOWED_HOSTS` | Extra host names to accept, comma separated | empty |
+| `CHRONICLE_ALLOWED_ORIGINS` | Web origins allowed to call the server, comma separated | empty |
+| `CHRONICLE_CONFIG` | Path to config file | auto-detected |
 
 ### Config File
 
-Create `~/.config/chronicle-mcp/config.toml`:
+`~/.config/chronicle-mcp/config.toml`, or `chronicle.toml` in the current directory:
 
 ```toml
 [default]
 browser = "chrome"
-limit = 10
-format = "markdown"
 log_level = "INFO"
 
-[cache]
-enabled = true
-ttl_seconds = 300
-max_entries = 1000
-
 [security]
-sanitize_urls = true
+allowed_hosts = ["chronicle.internal"]
+allowed_origins = ["http://localhost:3000"]
 ```
 
 ---
@@ -392,7 +393,6 @@ search_history_by_date(
 # Reduce limit parameter
 search_history("query", limit=10)
 
-# Check cache settings
 # Large history databases may take longer to query
 ```
 

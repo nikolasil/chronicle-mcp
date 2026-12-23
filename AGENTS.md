@@ -26,7 +26,7 @@ pip install -e ".[dev]"
 # MCP server (stdio mode - for AI assistants)
 chronicle-mcp mcp
 
-# MCP server (SSE mode)
+# MCP server (SSE mode, serves MCP at /sse; the REST API is `http`)
 chronicle-mcp mcp --sse --host 127.0.0.1 --port 8080
 
 # HTTP REST API server
@@ -110,8 +110,8 @@ Service Layer (core/)
 ├── bookmarks_service.py   # Bookmarks and downloads
 ├── dedup_service.py      # Deduplication
 ├── domain_service.py     # Domain operations
-├── history_service.py    # History management (delete, sync, export)
-├── subscription_service.py # Real-time subscriptions
+├── history_service.py    # History management (delete preview, sync, export)
+├── subscription_service.py # Subscriptions (no events are published)
 ├── validation.py   # Input validation
 ├── formatters.py   # Response formatting
 └── exceptions.py   # Service exceptions
@@ -269,11 +269,11 @@ Gets browsing statistics for the browser database.
 
 #### `delete_history(query, limit, browser, confirm)`
 
-Deletes history entries matching a query.
+Previews entries matching a query. Deletion is not supported: `confirm=True` returns an error.
 
 #### `sync_history(source_browser, target_browser, merge_strategy, dry_run)`
 
-Syncs history between browsers.
+Copies history between browsers (experimental; a real sync writes only to Chromium-family targets).
 
 #### `export_history(format_type, limit, query, browser)`
 
@@ -305,7 +305,7 @@ Analyze browsing productivity and generate recommendations.
 
 #### `suggest_categories(browser, limit)`
 
-Suggest categories for uncategorized URLs.
+List the most visited uncategorized pages (`suggested_category` is null).
 
 #### `export_visualization(format_type, period, browser)`
 
@@ -319,9 +319,11 @@ Generate comprehensive browsing insights report.
 
 ### 7. Real-time Subscriptions
 
+Subscriptions are recorded, but no events are published.
+
 #### `subscribe_to_history(browser, event_types)`
 
-Subscribe to real-time history changes for a browser.
+Register a subscription for a browser.
 
 #### `unsubscribe_from_history(subscription_id)`
 
@@ -341,7 +343,7 @@ Find potential duplicate history entries based on URL similarity.
 
 #### `delete_duplicate_history(browser, similarity_threshold, keep_strategy, confirm)`
 
-Delete duplicate history entries.
+Preview duplicate entries. Deletion is not supported.
 
 ---
 

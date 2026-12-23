@@ -1,6 +1,7 @@
 # HTTP API Examples
 
-cURL examples for all ChronicleMCP HTTP API endpoints.
+cURL examples for the ChronicleMCP HTTP API. There is no authentication.
+See the [API reference](API.md) for limits and error codes.
 
 ## Table of Contents
 
@@ -164,7 +165,7 @@ curl -X POST http://localhost:8080/api/advanced-search \
 curl -X POST http://localhost:8080/api/advanced-search \
   -H "Content-Type: application/json" \
   -d '{
-    "query": "pythn",  # Typo - fuzzy will match "python"
+    "query": "pythn",
     "use_fuzzy": true,
     "fuzzy_threshold": 0.6
   }'
@@ -194,13 +195,7 @@ curl -X POST http://localhost:8080/api/delete \
   -d '{"query": "spam.com", "limit": 100, "confirm": false}'
 ```
 
-### Delete History Entries
-
-```bash
-curl -X POST http://localhost:8080/api/delete \
-  -H "Content-Type: application/json" \
-  -d '{"query": "spam.com", "limit": 100, "confirm": true}'
-```
+Deletion is not supported: `"confirm": true` returns 501 and nothing is deleted.
 
 ### Sync History Preview (Dry Run)
 
@@ -208,20 +203,23 @@ curl -X POST http://localhost:8080/api/delete \
 curl -X POST http://localhost:8080/api/sync \
   -H "Content-Type: application/json" \
   -d '{
-    "source_browser": "chrome",
-    "target_browser": "firefox",
+    "source_browser": "firefox",
+    "target_browser": "chrome",
     "dry_run": true
   }'
 ```
 
 ### Sync History with Combine Strategy
 
+Experimental. Writes only to Chromium-family targets; close the target browser first.
+`combine` adds visit counts again on every run.
+
 ```bash
 curl -X POST http://localhost:8080/api/sync \
   -H "Content-Type: application/json" \
   -d '{
-    "source_browser": "chrome",
-    "target_browser": "firefox",
+    "source_browser": "firefox",
+    "target_browser": "chrome",
     "merge_strategy": "combine",
     "dry_run": false
   }'
@@ -317,6 +315,6 @@ curl -X POST http://localhost:8080/api/downloads/query \
 
 ## See Also
 
-- [API Overview](../API_INDEX.md)
-- [API Endpoints Reference](../API_ENDPOINTS.md)
+- [API Overview](API_INDEX.md)
+- [API Endpoints](API_ENDPOINTS.md)
 - [CLI Reference](CLI.md)

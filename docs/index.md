@@ -26,7 +26,7 @@ chronicle-mcp list-browsers    # Detect available browsers
 ## Features
 
 - **Privacy-First**: All data stays on your machine
-- **Multi-Browser**: Chrome, Firefox, Edge, Brave, Safari, Vivaldi, Opera
+- **Multi-Browser**: Chrome, Firefox, Edge, Brave, Vivaldi, Opera (Safari is not reliable)
 - **Multiple Search Tools**: Query, date range, domain, or recent history
 - **Output Formats**: Markdown, JSON, CSV
 - **Bookmarks & Downloads**: Access bookmarks and download history
@@ -38,8 +38,8 @@ chronicle-mcp list-browsers    # Detect available browsers
 - [CLI Reference](CLI.md)
 - [HTTP API](API.md)
 - [Architecture](ARCHITECTURE.md)
-- [Browser Support](browser_support.md)
-- [Security Hardening](security_hardening.md)
+- [Browser Support](BROWSER_SUPPORT.md)
+- [Security Hardening](SECURITY_HARDENING.md)
 
 ## License
 

@@ -30,7 +30,7 @@ chronicle-mcp mcp [OPTIONS]
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `--sse` | Flag | `false` | Use SSE transport instead of stdio |
+| `--sse` | Flag | `false` | Serve MCP over SSE at `/sse` instead of stdio |
 | `--host` | String | `127.0.0.1` | Host to bind (SSE mode only) |
 | `--port` | Integer | `8080` | Port to listen on (SSE mode only) |
 
@@ -46,14 +46,15 @@ chronicle-mcp mcp --sse
 # SSE mode with custom port
 chronicle-mcp mcp --sse --port 9000
 
-# SSE mode listening on all interfaces
+# SSE mode listening on all interfaces (no authentication: trusted networks only)
 chronicle-mcp mcp --sse --host 0.0.0.0 --port 8080
 ```
 
 ### Use Cases
 
 - **stdio mode**: For AI agents (Claude Desktop, Cursor, etc.)
-- **SSE mode**: For HTTP clients or web applications
+- **SSE mode**: For MCP clients that connect to a URL (`http://127.0.0.1:8080/sse`). It is not the
+  REST API; use `chronicle-mcp http` for that
 
 ---
 
@@ -73,7 +74,7 @@ chronicle-mcp http [OPTIONS]
 |--------|------|---------|-------------|
 | `--host` | String | `127.0.0.1` | Host to bind to |
 | `--port` | Integer | `8080` | Port to listen on |
-| `--browser` | String | `chrome` | Default browser to query |
+| `--browser` | String | config file, then `chrome` | Default browser to query |
 | `--foreground` | Boolean | `true` | Run in foreground |
 | `--daemon` | Boolean | `false` | Run as daemon |
 
@@ -86,7 +87,7 @@ chronicle-mcp http
 # Custom port
 chronicle-mcp http --port 9000
 
-# Listen on all interfaces
+# Listen on all interfaces (no authentication: trusted networks only)
 chronicle-mcp http --host 0.0.0.0 --port 8080
 
 # Different default browser
@@ -102,8 +103,9 @@ chronicle-mcp http --host 0.0.0.0 --port 8080 --browser chrome --daemon
 ### Daemon Mode
 
 When running in daemon mode:
-- A PID file is created at `/tmp/chronicle-mcp-<port>.pid`
-- Logs are written to `/tmp/chronicle-mcp-<port>.log`
+- A PID file `chronicle-mcp-<port>.pid` is created in the system temporary directory
+- Logs are written to `chronicle-mcp-<port>.log` in the same directory
+- Daemon mode is not available in the standalone binaries
 - Use `status` to check if the server is running
 - Use `logs` to view server output
 
@@ -205,7 +207,7 @@ chronicle-mcp version
 ### Output
 
 ```
-ChronicleMCP version: 1.4.0
+ChronicleMCP version: 1.6.0
 ```
 
 ---
@@ -286,10 +288,12 @@ These environment variables can be used to configure the CLI:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `CHRONICLE_PORT` | Default port | `8080` |
+| `CHRONICLE_PORT` | Port for `http`, `mcp --sse`, `status` and `logs` | `8080` |
 | `CHRONICLE_HOST` | Default host | `127.0.0.1` |
-| `CHRONICLE_BROWSER` | Default browser | `chrome` |
-| `CHRONICLE_CONFIG` | Path to config file | Auto-detected |
+| `CHRONICLE_BROWSER` | Default browser of the `http` server | `chrome` |
+| `CHRONICLE_CONFIG` | Path to config file | `~/.config/chronicle-mcp/config.toml`, then `chronicle.toml` |
+| `CHRONICLE_ALLOWED_HOSTS` | Extra host names to accept, comma separated | empty |
+| `CHRONICLE_ALLOWED_ORIGINS` | Web origins allowed to call the server, comma separated | empty |
 
 ### Example
 

@@ -256,7 +256,7 @@ jobs:
       - name: Test Docker image health
         run: |
           docker rm -f test-container 2>/dev/null || true
-          docker run -d --name test-container -p 8080:8080 chronicle-mcp:test
+          docker run -d --name test-container -p 127.0.0.1:8080:8080 chronicle-mcp:test
           sleep 5
           curl -f http://localhost:8080/health || exit 1
           docker logs test-container
@@ -265,7 +265,7 @@ jobs:
       - name: Run container integration tests
         run: |
           docker rm -f test-container 2>/dev/null || true
-          docker run -d --name test-container -p 8080:8080 chronicle-mcp:test
+          docker run -d --name test-container -p 127.0.0.1:8080:8080 chronicle-mcp:test
           sleep 3
           curl -s http://localhost:8080/api/browsers | grep -q "browsers" || exit 1
           docker stop test-container

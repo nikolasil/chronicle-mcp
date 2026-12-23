@@ -93,7 +93,8 @@ search_history_advanced(
 
 ## Fuzzy Matching
 
-Fuzzy matching helps find results even with typos.
+Fuzzy matching helps find results even with typos. Only the 5000 most recently visited entries are
+scored, and it cannot be combined with regex.
 
 ```python
 # Standard fuzzy search
@@ -122,7 +123,8 @@ search_history_advanced(
 
 ## Domain Filtering
 
-Search only within specific domains.
+Search only within a domain. It matches the host and its subdomains, not text elsewhere in the URL.
+Exclusions work the same way.
 
 ```python
 # Search within GitHub
