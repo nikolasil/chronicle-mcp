@@ -208,7 +208,7 @@ chronicle-mcp version
 ### Output
 
 ```
-ChronicleMCP version: 1.6.0
+ChronicleMCP version: 1.6.1
 ```
 
 ---
