@@ -1442,13 +1442,16 @@
 </ol>
 <hr />
 <h2 id="date-ranges-and-visit-counts">Date Ranges and Visit Counts<a class="headerlink" href="#date-ranges-and-visit-counts" title="Permanent link">&para;</a></h2>
-<p>Browser history stores one row per URL with a <strong>lifetime</strong> visit count. Every
-windowed number therefore means "lifetime visits of pages last visited in the
-window", not visits made during the window.</p>
+<p>Numbers for a period count the visits made in it, taken from the browser's visit log. As in the
+browsers' own counts, reloads and embedded frames are left out.</p>
+<p>Browsers keep that log for a limited time, about 90 days in Chrome, so older periods show few or no
+visits. Numbers without dates use each page's <strong>lifetime</strong> visit count instead.</p>
 <ul>
 <li><code>day</code>, <code>week</code> and <code>month</code> are the last 1, 7 and 30 days.</li>
 <li>A date without a time (<code>2024-01-31</code>) as an end date covers that whole day.</li>
-<li>Values without a timezone are treated as UTC.</li>
+<li>Values without a timezone are in the local time of the computer running ChronicleMCP. In Docker
+  that is UTC unless the <code>TZ</code> variable is set.</li>
+<li>Timestamps in results are UTC, marked with <code>+00:00</code>.</li>
 <li>On Firefox, pages that were never visited (such as bookmarks) are ignored.</li>
 </ul>
 <hr />
@@ -1604,7 +1607,7 @@ page counts in exactly one category.</p>
         <span class="s2">"top_domains_gained"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"newsite.com"</span><span class="p">],</span>
         <span class="s2">"top_domains_lost"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"oldsite.com"</span><span class="p">]</span>
     <span class="p">},</span>
-    <span class="s2">"category_breakdown"</span><span class="p">:</span> <span class="p">{</span><span class="o">...</span><span class="p">}</span>  <span class="c1"># pages last visited in either period</span>
+    <span class="s2">"category_breakdown"</span><span class="p">:</span> <span class="p">{</span><span class="o">...</span><span class="p">}</span>  <span class="c1"># visits in either period</span>
 <span class="p">}</span>
 </code></pre></div>
 <p><code>top_domains</code> counts visits, not URLs.</p>
