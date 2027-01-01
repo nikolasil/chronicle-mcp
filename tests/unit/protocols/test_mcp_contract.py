@@ -66,7 +66,9 @@ def test_browser_name_is_case_insensitive(mock_chrome_path):
 
 def test_server_reports_package_version():
     async def server_version(client):
-        return client.initialize_result.serverInfo.version
+        # fastmcp 4 has server_info; older versions only have the initialize result
+        info = getattr(client, "server_info", None) or client.initialize_result.serverInfo
+        return info.version
 
     assert _run(server_version) == chronicle_mcp.__version__
 

@@ -43,9 +43,16 @@ mcp = FastMCP("Chronicle", version=get_version())
 T = TypeVar("T", bound=Callable[..., str])
 
 
-READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
-STATE_CHANGING = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
-DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
+def _annotations(read_only: bool, destructive: bool) -> ToolAnnotations:
+    # MCP SDK 2 renamed the Python fields; the wire names work with both versions
+    return ToolAnnotations.model_validate(
+        {"readOnlyHint": read_only, "destructiveHint": destructive, "openWorldHint": False}
+    )
+
+
+READ_ONLY = _annotations(read_only=True, destructive=False)
+STATE_CHANGING = _annotations(read_only=False, destructive=False)
+DESTRUCTIVE = _annotations(read_only=False, destructive=True)
 
 
 def _lowercase(value: Any) -> Any:
