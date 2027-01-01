@@ -48,7 +48,7 @@ search_history_advanced(
     sort_by: str = "date",
     use_regex: bool = False,
     use_fuzzy: bool = False,
-    fuzzy_threshold: float = 0.6
+    fuzzy_threshold: float = 0.7
 )
 ```
 
@@ -95,6 +95,9 @@ search_history_advanced(
 
 Fuzzy matching helps find results even with typos. Only the 5000 most recently visited entries are
 scored, and it cannot be combined with regex.
+
+Every word of the query must resemble a word of the page's title or of its address (the part before
+`?`), so `githb` finds "Pull requests · GitHub". The best matches come first.
 
 ```python
 # Standard fuzzy search
@@ -250,6 +253,6 @@ search_history_advanced(
 search_history_advanced(
     query="intersting",  # Intended: "interesting"
     use_fuzzy=True,
-    fuzzy_threshold=0.6
+    fuzzy_threshold=0.7
 )
 ```

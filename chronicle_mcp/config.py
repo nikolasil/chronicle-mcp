@@ -124,7 +124,7 @@ class AdvancedConfig:
     """Advanced configuration options."""
 
     use_regex: bool = False
-    fuzzy_threshold: float = 0.6
+    fuzzy_threshold: float = 0.7
     parallel_queries: bool = True
     max_query_limit: int = 1000
 

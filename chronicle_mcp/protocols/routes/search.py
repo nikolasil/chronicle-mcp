@@ -165,7 +165,7 @@ async def advanced_search_endpoint(request: Request) -> JSONResponse:
             sort_by=data.get("sort_by", "date"),
             use_regex=data.get("use_regex", False),
             use_fuzzy=data.get("use_fuzzy", False),
-            fuzzy_threshold=data.get("fuzzy_threshold", 0.6),
+            fuzzy_threshold=data.get("fuzzy_threshold", 0.7),
         )
 
         if get_format(data) == "json":

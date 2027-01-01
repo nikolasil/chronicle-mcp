@@ -230,7 +230,18 @@ ls -la ~/.config/google-chrome/Default/History
 
 ### Multiple Profiles
 
-ChronicleMCP uses the default profile. From Python, another database file can be opened like this:
+ChronicleMCP reads the default profile unless you choose another one. Add the profile after a colon
+wherever a browser name is accepted (MCP tools, HTTP API, `--browser`, `CHRONICLE_BROWSER`):
+
+```text
+chrome:Profile 2    the profile's folder
+chrome:Work         the name the browser shows, if only one profile has it
+```
+
+`chronicle-mcp list-browsers`, the `list_available_browsers` tool and `GET /api/browsers` list the
+profiles. This works for Chrome, Edge, Brave, Vivaldi and Firefox, and for Opera on Windows.
+
+From Python, any other database file can be opened like this:
 
 ```python
 # Using direct path for non-default profile

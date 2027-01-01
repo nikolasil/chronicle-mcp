@@ -18,7 +18,7 @@ from ._shared import (
 async def list_browsers_endpoint(request: Request) -> JSONResponse:
     try:
         result = await run_in_threadpool(HistoryService.list_available_browsers)
-        return JSONResponse({"browsers": result["browsers"]})
+        return JSONResponse({"browsers": result["browsers"], "profiles": result["profiles"]})
     except Exception as e:
         return handle_service_error(e)
 

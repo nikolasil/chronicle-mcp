@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal, TypedDict, TypeVar, overload
 
 from fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import BeforeValidator
+from pydantic import BeforeValidator, Field
 
 from chronicle_mcp.config import get_version, setup_logging
 from chronicle_mcp.core import (
@@ -33,6 +33,10 @@ from chronicle_mcp.paths import (
     get_available_bookmarks,
     get_available_browsers,
     get_available_downloads,
+    get_bookmark_path,
+    get_browser_path,
+    get_download_path,
+    get_profiles,
 )
 
 setup_logging()
@@ -60,7 +64,13 @@ def _lowercase(value: Any) -> Any:
 
 
 BrowserType = Annotated[
-    Literal["chrome", "edge", "firefox", "brave", "safari", "vivaldi", "opera"],
+    str,
+    Field(
+        pattern=r"^(chrome|edge|firefox|brave|safari|vivaldi|opera)(:.+)?$",
+        description="chrome, edge, firefox, brave, safari, vivaldi or opera. Reads the default "
+        "profile; for another one add it after a colon, e.g. 'chrome:Profile 2' "
+        "(list_available_browsers shows the profiles).",
+    ),
     BeforeValidator(_lowercase),
 ]
 FormatType = Literal["markdown", "json"]
@@ -253,12 +263,15 @@ def _available_alternatives(failed: str) -> list[str]:
     """List the browsers that do have the kind of data that was missing for one browser."""
     # The bookmark and download services pass e.g. "chrome (bookmarks not found)".
     if "bookmarks" in failed:
-        available = get_available_bookmarks()
+        available, find_path = get_available_bookmarks(), get_bookmark_path
     elif "downloads" in failed:
-        available = get_available_downloads()
+        available, find_path = get_available_downloads(), get_download_path
     else:
-        available = get_available_browsers()
-    name = failed.split(" ")[0].lower()
+        available, find_path = get_available_browsers(), get_browser_path
+    name, separator, _ = failed.split(" ")[0].lower().partition(":")
+    if separator:
+        profiles = [profile["browser"] for profile in get_profiles(name)]
+        available = [p for p in profiles if find_path(p)] + available
     return [browser for browser in available if browser != name]
 
 
@@ -377,7 +390,9 @@ def list_available_browsers() -> str:
     Safari may be detected but reading it is not reliable.
 
     Returns:
-        JSON envelope with data.browsers (list of names) and data.message
+        JSON envelope with data.browsers (list of names), data.profiles (for browsers
+        with several profiles, each with the value to pass as browser and its name)
+        and data.message
     """
     result = HistoryService.list_available_browsers()
     return result  # type: ignore[return-value]
@@ -713,7 +728,7 @@ def search_history_advanced(
     sort_by: SortOrder = "date",
     use_regex: bool = False,
     use_fuzzy: bool = False,
-    fuzzy_threshold: float = 0.6,
+    fuzzy_threshold: float = 0.7,
 ) -> str:
     """Advanced search with regex, fuzzy matching, and domain exclusion.
 
@@ -743,7 +758,7 @@ def search_history_advanced(
         sort_by: How to sort results - "date" (default), "visit_count", or "title"
         use_regex: Treat query as regex pattern (default: False)
         use_fuzzy: Enable fuzzy matching for typo tolerance (default: False)
-        fuzzy_threshold: Similarity threshold for fuzzy matching (0.0-1.0, default: 0.6)
+        fuzzy_threshold: Similarity threshold for fuzzy matching (0.0-1.0, default: 0.7)
 
     Returns:
         JSON envelope with success, data, meta and error

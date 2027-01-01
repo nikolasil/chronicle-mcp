@@ -5,8 +5,10 @@ download databases across different platforms (Windows, macOS, Linux).
 """
 
 import glob
+import json
 import os
 import platform
+import re
 
 BROWSER_PATHS: dict[str, dict[str, str]] = {
     "chrome": {
@@ -140,6 +142,16 @@ DOWNLOAD_PATHS: dict[str, dict[str, str]] = {
 }
 
 
+# Chromium's internal profiles, which hold no browsing history of the user
+_INTERNAL_PROFILES = {"System Profile", "Guest Profile"}
+
+
+def split_browser(browser: str) -> tuple[str, str | None]:
+    """Splits "chrome:Profile 2" into the lowercase browser name and the profile, if any."""
+    name, _, profile = browser.partition(":")
+    return name.strip().lower(), profile.strip() or None
+
+
 def get_browser_schema(browser: str) -> str:
     """
     Returns the schema type for the specified browser.
@@ -150,7 +162,7 @@ def get_browser_schema(browser: str) -> str:
     Returns:
         Schema type: 'chrome', 'firefox', or 'safari'
     """
-    return BROWSER_SCHEMAS.get(browser.lower(), "chrome")
+    return BROWSER_SCHEMAS.get(split_browser(browser)[0], "chrome")
 
 
 def get_os_name() -> str:
@@ -193,28 +205,85 @@ def _resolve_path(pattern: str) -> str | None:
     return None
 
 
+def _profile_files(pattern: str) -> dict[str, str]:
+    """Maps each profile directory next to the default one to its file."""
+    match = re.fullmatch(r"(.+)[\\/](?:Default|\*\.default\*)[\\/]([^\\/]+)", pattern)
+    if match is None:
+        return {}
+    root, filename = match.groups()
+    files = glob.glob(os.path.join(glob.escape(expand_path(root)), "*", filename))
+    found = {os.path.basename(os.path.dirname(file)): file for file in files}
+    return {name: found[name] for name in sorted(found) if name not in _INTERNAL_PROFILES}
+
+
+def _profile_names(files: dict[str, str]) -> dict[str, str]:
+    """Maps profile directories to the names the browser shows for them."""
+    names = {directory: directory for directory in files}
+    for directory, file in files.items():
+        if os.path.basename(file) == "places.sqlite":
+            # Firefox directories are "<random>.<name>"
+            names[directory] = directory.partition(".")[2] or directory
+    if files:
+        root = os.path.dirname(os.path.dirname(next(iter(files.values()))))
+        try:
+            with open(os.path.join(root, "Local State"), encoding="utf-8") as f:
+                cache = json.load(f)["profile"]["info_cache"]
+            for directory in files:
+                name = cache.get(directory, {}).get("name")
+                if isinstance(name, str) and name.strip():
+                    names[directory] = name.strip()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return names
+
+
+def _find_path(paths: dict[str, dict[str, str]], browser: str) -> str | None:
+    name, profile = split_browser(browser)
+    pattern = paths.get(name, {}).get(get_os_name())
+    if not pattern:
+        return None
+    if profile is None:
+        return _resolve_path(pattern)
+
+    # Compared with the directories that exist, so a profile can never lead to another path
+    files = _profile_files(pattern)
+    wanted = profile.casefold()
+    matches = [file for directory, file in files.items() if directory.casefold() == wanted]
+    if not matches:
+        names = _profile_names(files)
+        matches = [files[d] for d, shown in names.items() if shown.casefold() == wanted]
+    return matches[0] if len(matches) == 1 else None
+
+
+def get_profiles(browser: str) -> list[dict[str, str]]:
+    """
+    Lists the profiles of a browser that have a history database.
+
+    Args:
+        browser: Browser name (case insensitive)
+
+    Returns:
+        List of {"browser": value to pass as browser, "name": name shown by the browser}
+    """
+    name = split_browser(browser)[0]
+    files = _profile_files(BROWSER_PATHS.get(name, {}).get(get_os_name(), ""))
+    return [
+        {"browser": f"{name}:{directory}", "name": shown}
+        for directory, shown in _profile_names(files).items()
+    ]
+
+
 def get_browser_path(browser: str) -> str | None:
     """
     Gets the history database path for the specified browser.
 
     Args:
-        browser: Browser name (chrome, edge, firefox) - case insensitive
+        browser: Browser name, optionally with a profile ("chrome:Profile 2") - case insensitive
 
     Returns:
         Path to history database or None if not found
     """
-    browser_lower = browser.lower()
-
-    if browser_lower not in BROWSER_PATHS:
-        return None
-
-    os_name = get_os_name()
-    path_pattern = BROWSER_PATHS[browser_lower].get(os_name)
-
-    if not path_pattern:
-        return None
-
-    return _resolve_path(path_pattern)
+    return _find_path(BROWSER_PATHS, browser)
 
 
 def get_available_browsers() -> list[str]:
@@ -250,18 +319,7 @@ def get_bookmark_path(browser: str) -> str | None:
     Returns:
         Path to bookmarks file or None if not found
     """
-    browser_lower = browser.lower()
-
-    if browser_lower not in BOOKMARK_PATHS:
-        return None
-
-    os_name = get_os_name()
-    path_pattern = BOOKMARK_PATHS[browser_lower].get(os_name)
-
-    if not path_pattern:
-        return None
-
-    return _resolve_path(path_pattern)
+    return _find_path(BOOKMARK_PATHS, browser)
 
 
 def get_available_bookmarks() -> list[str]:
@@ -285,18 +343,7 @@ def get_download_path(browser: str) -> str | None:
     Returns:
         Path to downloads database or None if not found
     """
-    browser_lower = browser.lower()
-
-    if browser_lower not in DOWNLOAD_PATHS:
-        return None
-
-    os_name = get_os_name()
-    path_pattern = DOWNLOAD_PATHS[browser_lower].get(os_name)
-
-    if not path_pattern:
-        return None
-
-    return _resolve_path(path_pattern)
+    return _find_path(DOWNLOAD_PATHS, browser)
 
 
 def get_available_downloads() -> list[str]:

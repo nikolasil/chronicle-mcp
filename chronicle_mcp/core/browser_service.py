@@ -11,6 +11,7 @@ from chronicle_mcp.paths import (
     get_available_bookmarks,
     get_available_browsers,
     get_available_downloads,
+    get_profiles,
 )
 
 
@@ -18,10 +19,16 @@ def list_available_browsers() -> dict[str, Any]:
     """Get list of available browsers with detected history databases.
 
     Returns:
-        Dictionary with 'browsers' list and 'message' string
+        Dictionary with 'browsers' list, 'profiles' of the browsers that have more
+        than one, and 'message' string
     """
     browsers = get_available_browsers()
-    return {"browsers": browsers, "message": format_available_browsers(browsers)}
+    profiles = {browser: found for browser in browsers if len(found := get_profiles(browser)) > 1}
+    return {
+        "browsers": browsers,
+        "profiles": profiles,
+        "message": format_available_browsers(browsers, profiles),
+    }
 
 
 def list_available_bookmarks() -> dict[str, Any]:

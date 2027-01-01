@@ -24,27 +24,38 @@ VALID_SORT_ORDERS = ["date", "visit_count", "title"]
 VALID_MERGE_STRATEGIES = ["latest", "combine", "dedupe"]
 
 
+MAX_PROFILE_LENGTH = 200
+
+
 def validate_browser(browser: str) -> str:
     """Validate browser name and return lowercase version.
 
     Args:
-        browser: Browser name to validate
+        browser: Browser name, optionally followed by a profile ("chrome:Profile 2")
 
     Returns:
-        Lowercase browser name
+        Lowercase browser name, with the profile if one was given
 
     Raises:
-        ValidationError: If browser is not supported
+        ValidationError: If browser is not supported or the profile is malformed
     """
     if not browser or not isinstance(browser, str):
         raise ValidationError("Browser cannot be empty", field="browser")
 
-    browser_lower = browser.lower()
+    browser_lower, separator, profile = browser.lower().partition(":")
     if browser_lower not in VALID_BROWSERS:
         raise ValidationError(
             f"Invalid browser '{browser}'. Valid options: {', '.join(VALID_BROWSERS)}",
             field="browser",
         )
+
+    if separator:
+        profile = profile.strip()
+        if not profile or len(profile) > MAX_PROFILE_LENGTH or not profile.isprintable():
+            raise ValidationError(
+                "Invalid profile. Use the form 'chrome:Profile 2'", field="browser"
+            )
+        return f"{browser_lower}:{profile}"
 
     return browser_lower
 

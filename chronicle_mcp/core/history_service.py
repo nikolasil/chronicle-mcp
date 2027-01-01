@@ -1,5 +1,6 @@
 """History service for delete, sync, and export operations."""
 
+import os
 import sqlite3
 from typing import Any
 
@@ -8,6 +9,7 @@ from chronicle_mcp.core.exceptions import (
     BrowserNotFoundError,
     DatabaseError,
     UnsupportedOperationError,
+    ValidationError,
 )
 from chronicle_mcp.core.formatters import (
     format_delete_preview,
@@ -32,7 +34,7 @@ from chronicle_mcp.database import (
 from chronicle_mcp.database import (
     export_history as db_export_history,
 )
-from chronicle_mcp.paths import get_browser_path
+from chronicle_mcp.paths import get_browser_path, split_browser
 
 # Only these can be written to safely; Firefox and Safari keep visits in separate tables
 CHROMIUM_BROWSERS = ("chrome", "edge", "brave", "vivaldi", "opera")
@@ -112,7 +114,7 @@ def sync_history(
     validate_browsers_different(source, target)
     strategy = validate_merge_strategy(merge_strategy)
 
-    if not dry_run and target not in CHROMIUM_BROWSERS:
+    if not dry_run and split_browser(target)[0] not in CHROMIUM_BROWSERS:
         raise UnsupportedOperationError(
             f"Syncing into {target} is not supported. Nothing was written. "
             f"Valid targets: {', '.join(CHROMIUM_BROWSERS)}"
@@ -126,6 +128,10 @@ def sync_history(
 
     if not target_path:
         raise BrowserNotFoundError(target)
+
+    # "chrome" and "chrome:Default" are the same database
+    if os.path.samefile(source_path, target_path):
+        raise ValidationError("Source and target browsers must be different", field="browsers")
 
     source_schema, entries = with_connection(
         source, lambda conn: (detect_schema(conn), get_history_entries(conn, 10000))
@@ -144,7 +150,11 @@ def sync_history(
 
     try:
         synced_count = sync_to_browser(
-            target_path, entries, strategy, source_schema=source_schema, target_browser=target
+            target_path,
+            entries,
+            strategy,
+            source_schema=source_schema,
+            target_browser=split_browser(target)[0],
         )
     except sqlite3.Error as e:
         raise DatabaseError(f"Failed to write {target} history: {e}") from e

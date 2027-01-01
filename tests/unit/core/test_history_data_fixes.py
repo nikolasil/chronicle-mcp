@@ -159,6 +159,7 @@ class TestSearch:
             "Evil pythxn",
             exclude_domains=["evil.com"],
             use_fuzzy=True,
+            fuzzy_threshold=0.6,
         )
         assert titles(results) == ["Alpha python"]
 

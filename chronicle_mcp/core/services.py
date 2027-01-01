@@ -121,7 +121,7 @@ class HistoryService:
         sort_by: str = "date",
         use_regex: bool = False,
         use_fuzzy: bool = False,
-        fuzzy_threshold: float = 0.6,
+        fuzzy_threshold: float = 0.7,
     ) -> dict[str, Any]:
         return search_service.search_history_advanced(
             query,

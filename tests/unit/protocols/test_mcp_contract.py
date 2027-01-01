@@ -3,6 +3,7 @@
 import asyncio
 import importlib
 import json
+import re
 from typing import Any
 
 import pytest
@@ -48,12 +49,17 @@ def test_tool_annotations():
     assert {t.annotations.openWorldHint for t in tools.values()} == {False}
 
 
-def test_browser_schema_keeps_the_enum():
+def test_browser_schema_names_every_browser():
     tools = _tools()
 
-    assert tools["search_history"].inputSchema["properties"]["browser"]["enum"] == BROWSERS
-    for name in ("source_browser", "target_browser"):
-        assert tools["sync_history"].inputSchema["properties"][name]["enum"] == BROWSERS
+    browser = tools["search_history"].inputSchema["properties"]["browser"]
+    properties = tools["sync_history"].inputSchema["properties"]
+    for schema in (browser, properties["source_browser"], properties["target_browser"]):
+        for name in BROWSERS:
+            assert name in schema["description"]
+            assert re.search(schema["pattern"], name)
+            assert re.search(schema["pattern"], f"{name}:Profile 2")
+        assert not re.search(schema["pattern"], "netscape")
 
 
 def test_browser_name_is_case_insensitive(mock_chrome_path):

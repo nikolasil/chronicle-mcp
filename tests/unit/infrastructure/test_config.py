@@ -116,7 +116,7 @@ class TestAdvancedConfig:
         """Test default advanced configuration."""
         config = AdvancedConfig()
         assert config.use_regex is False
-        assert config.fuzzy_threshold == 0.6
+        assert config.fuzzy_threshold == 0.7
         assert config.parallel_queries is True
         assert config.max_query_limit == 1000
 
