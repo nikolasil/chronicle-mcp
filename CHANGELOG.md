@@ -1,4 +1,4 @@
-## [Unreleased]
+## [1.6.2] - 2027-01-01
 
 ### Added
 
@@ -7,6 +7,7 @@
 ### Changed
 
 - The default `fuzzy_threshold` is 0.7 instead of 0.6, which let too many different words through
+- FastMCP 4 is supported
 
 ### Fixed
 

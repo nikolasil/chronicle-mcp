@@ -14,7 +14,26 @@ permissions:
   contents: write
 
 jobs:
+  # Skips the tests on main when the pull request already ran them on the same code
+  same-code:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.same-code.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: same-code
+        uses: ./.github/actions/same-code
+        with:
+          name: ci
+          last-job: docker-build
+
   lint-and-format:
+    needs: same-code
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -58,6 +77,8 @@ jobs:
           category: "/language:python"
 
   type-check:
+    needs: same-code
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -77,6 +98,8 @@ jobs:
         run: mypy chronicle_mcp/
 
   codespell:
+    needs: same-code
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -87,6 +110,8 @@ jobs:
           skip: ".git,*.svg,*.png,*.md"
 
   security-audit:
+    needs: same-code
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -106,6 +131,8 @@ jobs:
         run: pip-audit --ignore-vuln PYSEC-2023-228 --ignore-vuln CVE-2025-8869 --ignore-vuln CVE-2026-1703 --ignore-vuln CVE-2026-3219 --ignore-vuln CVE-2026-6357 --ignore-vuln PYSEC-2022-43012 --ignore-vuln PYSEC-2025-49 --ignore-vuln CVE-2024-6345 || true
 
   deadcode-detection:
+    needs: same-code
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -123,7 +150,8 @@ jobs:
         run: deptry chronicle_mcp/ || true
 
   test:
-    needs: [lint-and-format, type-check, codespell, deadcode-detection, codeql]
+    needs: [same-code, lint-and-format, type-check, codespell, deadcode-detection, codeql]
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -159,6 +187,7 @@ jobs:
 
   cross-platform-test:
     needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -185,9 +214,12 @@ jobs:
   # that cause failures unrelated to code quality
 
   benchmark:
-    needs: test
+    needs: [same-code, test]
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'run-benchmark')
+    if: >-
+      ${{ !cancelled()
+      && (needs.test.result == 'success' || needs.same-code.outputs.tested == 'true')
+      && (github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'run-benchmark')) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -243,6 +275,7 @@ jobs:
 
   docker-build:
     needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
