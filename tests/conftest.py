@@ -73,6 +73,12 @@ def cleanup_config_cache():
 
 
 @pytest.fixture(autouse=True)
+def use_utc(monkeypatch):
+    """Dates in tests must not depend on the timezone of the computer."""
+    monkeypatch.setattr("chronicle_mcp.database.timestamps.LOCAL_TIMEZONE", timezone.utc)
+
+
+@pytest.fixture(autouse=True)
 def isolate_user_profile(monkeypatch, tmp_path_factory):
     """Point every home/profile variable at an empty directory.
 

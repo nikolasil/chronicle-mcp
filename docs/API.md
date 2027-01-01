@@ -58,7 +58,7 @@ Sensitive query and fragment parameters are removed from returned URLs.
 
 | Method | Path | Response |
 |--------|------|----------|
-| GET | `/health` | `{"status": "healthy", "service": "chronicle-mcp", "version": "1.6.2", "timestamp": "..."}` |
+| GET | `/health` | `{"status": "healthy", "service": "chronicle-mcp", "version": "1.6.3", "timestamp": "..."}` |
 | GET | `/ready` | `status` (`ready`, or `degraded` without browsers), `service`, `browsers`, `timestamp` |
 | GET | `/metrics` | `uptime_seconds`, `requests_total`, `requests_per_second`, `average_latency_seconds`, `browsers_available` |
 | GET | `/metrics/prometheus` | Prometheus text format |
@@ -118,8 +118,8 @@ Response as for `/api/search`.
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
 | `query` | Yes | - | Search term |
-| `start_date` | Yes | - | `YYYY-MM-DD`, UTC, inclusive |
-| `end_date` | Yes | - | `YYYY-MM-DD`, UTC, inclusive (whole day) |
+| `start_date` | Yes | - | `YYYY-MM-DD`, local time, inclusive |
+| `end_date` | Yes | - | `YYYY-MM-DD`, local time, inclusive (whole day) |
 | `limit` | No | 10 | 1-100 |
 
 Response as for `/api/search`.

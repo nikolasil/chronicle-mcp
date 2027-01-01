@@ -536,7 +536,7 @@ def search_history_by_date(
     """Search browser history within a specific date range.
 
     Use this tool when the user wants to find pages visited between two dates.
-    Dates are UTC and the range includes both the start and the end date.
+    Dates are in local time and the range includes both the start and the end date.
     Good for "what did I browse last week" or researching past activity.
 
     Distinguishes from similar tools:
@@ -549,8 +549,8 @@ def search_history_by_date(
 
     Args:
         query: Keywords to search in titles and URLs
-        start_date: Start date in ISO format (YYYY-MM-DD), UTC, inclusive
-        end_date: End date in ISO format (YYYY-MM-DD), UTC, inclusive
+        start_date: Start date in ISO format (YYYY-MM-DD), local time, inclusive
+        end_date: End date in ISO format (YYYY-MM-DD), local time, inclusive
         limit: Maximum number of results (1-100, default: 10)
         browser: Browser to search - case insensitive
         format_type: Format of data.message, "markdown" or "json".
@@ -929,7 +929,9 @@ def compare_time_periods(
     """Compare browsing statistics between two time periods.
 
     Use this tool for analytics to understand how browsing patterns changed over time.
-    Dates are UTC and each period includes both its start and end date.
+    Dates are in local time and each period includes both its start and end date.
+    Only visits made in a period are counted. Browsers keep a limited log of visits
+    (Chrome about 90 days), so older periods show few or none.
     Shows changes in total visits, unique URLs, top domains gained/lost, and category breakdown.
 
     Distinguishes from similar tools:
@@ -967,7 +969,7 @@ def analyze_productivity(
     Use this tool to understand how productively time is spent browsing.
     Returns a productivity score (0-100), grade (A-F), category breakdown,
     and actionable recommendations for improvement.
-    Without start_date and end_date, all history is analyzed. Dates are UTC and inclusive.
+    Without start_date and end_date, all history is analyzed. Dates are in local time and inclusive.
 
     Distinguishes from similar tools:
     - get_browser_stats: Overview stats, not productivity analysis
@@ -975,8 +977,8 @@ def analyze_productivity(
     - generate_insights_report: Broader report including productivity
 
     Args:
-        start_date: Optional start date (YYYY-MM-DD), UTC, inclusive
-        end_date: Optional end date (YYYY-MM-DD), UTC, inclusive.
+        start_date: Optional start date (YYYY-MM-DD), local time, inclusive
+        end_date: Optional end date (YYYY-MM-DD), local time, inclusive.
             Without start_date and end_date, all history is analyzed.
         browser: Browser to analyze - case insensitive
 

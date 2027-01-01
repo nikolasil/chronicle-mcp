@@ -1,3 +1,16 @@
+## [1.6.3] - 2027-01-01
+
+### Changed
+
+- Dates without a timezone are in local time instead of UTC, and so are the hours of the activity chart
+
+### Fixed
+
+- Numbers for a period (comparison, productivity, visualization and insights) count the visits made in it. Before, they added up all visits ever made to the pages last opened in it, so a page opened once today counted with its whole past, and pages opened again later were missing
+- Searching by date also finds pages that were opened again after the range
+
+---
+
 ## [1.6.2] - 2027-01-01
 
 ### Added

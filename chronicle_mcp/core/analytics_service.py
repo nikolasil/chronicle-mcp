@@ -99,7 +99,7 @@ def compare_time_periods(
 ) -> dict[str, Any]:
     """Compare browsing statistics between two time periods.
 
-    Visit counts are lifetime visits of pages last visited in a period.
+    Only the visits made in a period are counted.
 
     Args:
         start_date1: Start date of first period (ISO format)
@@ -176,8 +176,8 @@ def analyze_productivity(
 ) -> dict[str, Any]:
     """Analyze browsing productivity.
 
-    Without dates all history is analyzed. With dates, visit counts are
-    lifetime visits of pages last visited in the range.
+    Without dates all history is analyzed. With dates, only the
+    visits made in the range are counted.
 
     Args:
         start_date: Optional start date (ISO format)
@@ -266,7 +266,7 @@ def export_visualization(
 ) -> dict[str, Any]:
     """Export data formatted for visualization.
 
-    Covers pages last visited in the period, counting their lifetime visits.
+    Counts the visits made in the period.
 
     Args:
         format_type: 'chart_json' for Chart.js or 'csv'
@@ -386,7 +386,7 @@ def generate_insights_report(
 ) -> dict[str, Any]:
     """Generate comprehensive browsing insights report.
 
-    Covers pages last visited in the period, counting their lifetime visits.
+    Counts the visits made in the period.
 
     Args:
         period: 'day', 'week', or 'month' (last 1, 7 or 30 days); other values
