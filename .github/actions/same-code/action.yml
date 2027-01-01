@@ -1,0 +1,49 @@
+name: Same code
+description: Finds out whether exactly this code already passed a workflow, so its tests need not run again
+
+inputs:
+  name:
+    description: Short name of the workflow whose tests are looked up
+    required: true
+  last-job:
+    description: A job of that workflow that only succeeds after its tests have finished
+    required: true
+  token:
+    description: Token with the actions:read permission
+    default: ${{ github.token }}
+
+outputs:
+  tested:
+    description: "'true' if the same files already passed"
+    value: ${{ steps.check.outputs.tested }}
+
+runs:
+  using: composite
+  steps:
+    # The tree hash depends only on the files, so a PR and its squash merge can share it
+    - id: code
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        tree=$(git rev-parse 'HEAD^{tree}')
+        echo "$tree" > "$RUNNER_TEMP/tested-tree"
+        echo "artifact=tested-$NAME-$tree" >> "$GITHUB_OUTPUT"
+
+    # Pull requests and manual runs always run the tests
+    - id: check
+      if: github.event_name == 'push'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ARTIFACT: ${{ steps.code.outputs.artifact }}
+        LAST_JOB: ${{ inputs.last-job }}
+      run: bash "$GITHUB_ACTION_PATH/check.sh"
+
+    - if: steps.check.outputs.tested != 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.code.outputs.artifact }}
+        path: ${{ runner.temp }}/tested-tree
+        overwrite: true

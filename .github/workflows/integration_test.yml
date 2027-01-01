@@ -15,7 +15,26 @@ permissions:
   contents: read
 
 jobs:
+  # Skips the tests on main when the pull request already ran them on the same code
+  same-code:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.same-code.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: same-code
+        uses: ./.github/actions/same-code
+        with:
+          name: integration
+          last-job: integration-summary
+
   browser-integration-tests:
+    needs: same-code
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -43,6 +62,8 @@ jobs:
           BROWSER: ${{ matrix.browser }}
 
   http-integration:
+    needs: same-code
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -91,6 +112,8 @@ jobs:
           pkill -f "uvicorn" 2>/dev/null || true
 
   protocol-tests:
+    needs: same-code
+    if: ${{ !cancelled() && needs.same-code.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

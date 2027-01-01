@@ -79,22 +79,34 @@ jobs:
   test:
     needs: release
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
           ref: v${{ needs.release.outputs.version }}
           fetch-depth: 0
 
+      - id: same-code
+        uses: ./.github/actions/same-code
+        with:
+          name: ci
+          last-job: docker-build
+
       - name: Set up Python
+        if: steps.same-code.outputs.tested != 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: 'pip'
 
       - name: Install dependencies
+        if: steps.same-code.outputs.tested != 'true'
         run: pip install -e ".[dev]"
 
       - name: Run test suite
+        if: steps.same-code.outputs.tested != 'true'
         run: pytest tests/ -v --tb=short --ignore=tests/benchmark
 
   build-package:
