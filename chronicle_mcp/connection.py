@@ -26,7 +26,7 @@ if TYPE_CHECKING:
         PermissionDeniedError,
     )
 
-from chronicle_mcp.paths import get_browser_path
+from chronicle_mcp.paths import get_browser_path, split_browser
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +143,7 @@ def get_history_connection(
     database locking issues when the browser is running.
 
     Args:
-        browser: Browser name (chrome, edge, firefox) - case insensitive
+        browser: Browser name, optionally with a profile ("chrome:Profile 2") - case insensitive
         max_retries: Maximum number of retries on lock errors
         retry_delay: Initial delay between retries (exponential backoff)
         path: Database to copy instead of the browser's history path
@@ -165,6 +165,7 @@ def get_history_connection(
     )
 
     browser_lower = browser.lower()
+    browser_name = split_browser(browser)[0]
 
     history_path = path or get_browser_path(browser_lower)
 
@@ -174,9 +175,9 @@ def get_history_connection(
     if not os.path.exists(history_path):
         raise BrowserPathNotFoundError(browser_lower, history_path)
 
-    temp_dir = tempfile.mkdtemp(prefix=f"chronicle_{browser_lower}_")
+    temp_dir = tempfile.mkdtemp(prefix=f"chronicle_{browser_name}_")
     try:
-        temp_path = os.path.join(temp_dir, os.path.basename(get_temp_filename(browser_lower)))
+        temp_path = os.path.join(temp_dir, os.path.basename(get_temp_filename(browser_name)))
 
         # Only the copy/open step is retried. The body must be yielded to exactly once.
         for attempt in range(max_retries):

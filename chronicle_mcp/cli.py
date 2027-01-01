@@ -14,7 +14,7 @@ import click
 from chronicle_mcp.config import apply_env_overrides, get_version, load_config
 from chronicle_mcp.core.exceptions import ValidationError
 from chronicle_mcp.core.validation import validate_browser
-from chronicle_mcp.paths import get_available_browsers
+from chronicle_mcp.paths import get_available_browsers, get_profiles
 
 
 def ensure_logging() -> None:
@@ -407,5 +407,9 @@ def list_browsers_command(ctx: click.Context) -> None:
         click.echo("Available browsers:")
         for browser in browsers:
             click.echo(f"  - {browser}")
+            profiles = get_profiles(browser)
+            if len(profiles) > 1:
+                for profile in profiles:
+                    click.echo(f"      {profile['browser']} ({profile['name']})")
     else:
         click.echo("No browsers with history found on this system")

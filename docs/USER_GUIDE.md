@@ -169,7 +169,7 @@ search_history_advanced(
     sort_by: str = "date",   # date, visit_count, title
     use_regex: bool = False,
     use_fuzzy: bool = False,
-    fuzzy_threshold: float = 0.6
+    fuzzy_threshold: float = 0.7
 )
 ```
 

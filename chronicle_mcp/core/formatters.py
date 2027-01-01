@@ -365,11 +365,14 @@ def format_sync_result(source: str, target: str, entries_count: int, merge_strat
     )
 
 
-def format_available_browsers(browsers: list[str]) -> str:
+def format_available_browsers(
+    browsers: list[str], profiles: dict[str, list[dict[str, str]]] | None = None
+) -> str:
     """Format available browsers list.
 
     Args:
         browsers: List of available browser names
+        profiles: Profiles per browser, for browsers that have more than one
 
     Returns:
         Formatted string
@@ -377,7 +380,13 @@ def format_available_browsers(browsers: list[str]) -> str:
     if not browsers:
         return "No browsers with history found on this system"
 
-    return f"Available browsers: {', '.join(browsers)}"
+    message = f"Available browsers: {', '.join(browsers)}"
+    listed = [
+        f"{profile['browser']} ({profile['name']})"
+        for browser_profiles in (profiles or {}).values()
+        for profile in browser_profiles
+    ]
+    return f"{message}. Profiles: {', '.join(listed)}" if listed else message
 
 
 def format_error_message(message: str) -> str:

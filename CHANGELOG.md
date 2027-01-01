@@ -1,3 +1,19 @@
+## [Unreleased]
+
+### Added
+
+- Browser profiles: add one after a colon wherever a browser name is accepted, for example `chrome:Profile 2` or `chrome:Work`. Listing the browsers also lists their profiles
+
+### Changed
+
+- The default `fuzzy_threshold` is 0.7 instead of 0.6, which let too many different words through
+
+### Fixed
+
+- Fuzzy search compares the query with each word of the title and address, so it also finds typos in long titles. Before, only titles about as long as the query could match
+
+---
+
 ## [1.6.1] - 2026-12-23
 
 Documentation only: the package code is the same as in 1.6.0.

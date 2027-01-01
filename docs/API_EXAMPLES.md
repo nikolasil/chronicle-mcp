@@ -167,7 +167,7 @@ curl -X POST http://localhost:8080/api/advanced-search \
   -d '{
     "query": "pythn",
     "use_fuzzy": true,
-    "fuzzy_threshold": 0.6
+    "fuzzy_threshold": 0.7
   }'
 ```
 

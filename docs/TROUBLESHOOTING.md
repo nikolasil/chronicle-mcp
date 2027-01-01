@@ -97,7 +97,7 @@ chronicle-mcp list-browsers
 
 **Problem:** Only one Firefox profile is detected when you have multiple
 
-**Solution:** ChronicleMCP uses the `*.default*` profile whose history was modified most recently. Use that profile once to select it.
+**Solution:** ChronicleMCP uses the `*.default*` profile whose history was modified most recently. To read another one, add its name, for example `firefox:work` (see [Multiple Profiles](BROWSER_SUPPORT.md#multiple-profiles)).
 
 ---
 

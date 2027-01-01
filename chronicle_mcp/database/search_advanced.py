@@ -23,6 +23,9 @@ from chronicle_mcp.database.timestamps import (
 from chronicle_mcp.database.utils import fuzzy_match_score, sanitize_url, url_in_domain
 
 FUZZY_CANDIDATE_LIMIT = 5000
+# Longer queries are only compared as a whole, which keeps the search fast
+MAX_FUZZY_WORDS = 10
+_WORD = re.compile(r"[^\W_]+")
 SYNC_BUSY_TIMEOUT_SECONDS = 5.0
 
 _sync_lock = threading.Lock()
@@ -526,12 +529,16 @@ def search_with_regex(
 def search_with_fuzzy(
     conn: sqlite3.Connection,
     query: str,
-    threshold: float = 0.6,
+    threshold: float = 0.7,
     limit: int = 20,
     exclude_domains: list[str] | None = None,
 ) -> list[tuple[str, str, str, float]]:
     """
     Searches history with fuzzy matching for typos.
+
+    Every word of the query must resemble a word of the title or of the URL's host and
+    path. An entry scores as high as its worst matching word, or as the whole title or URL
+    compared with the whole query if that is higher.
 
     Only the most recently visited FUZZY_CANDIDATE_LIMIT entries are scored.
 
@@ -558,18 +565,42 @@ def search_with_fuzzy(
     )
     cursor.execute(sql, params)
 
-    def score_of(text: str) -> float:
+    def score_of(text: str, wanted: str = query) -> float:
         # The length ratio bounds the similarity, so hopeless strings are not compared
-        if not text or 2 * min(len(query), len(text)) < threshold * (len(query) + len(text)):
+        if not text or 2 * min(len(wanted), len(text)) < threshold * (len(wanted) + len(text)):
             return 0.0
-        return fuzzy_match_score(query, text)
+        return fuzzy_match_score(wanted, text)
+
+    # Pages share many words, so each pair is compared once
+    word_scores: dict[tuple[str, str], float] = {}
+
+    def word_score(wanted: str, word: str) -> float:
+        pair = (wanted, word)
+        if pair not in word_scores:
+            word_scores[pair] = score_of(word, wanted)
+        return word_scores[pair]
+
+    query_words = set(_WORD.findall(query.lower()))
+    if len(query_words) > MAX_FUZZY_WORDS:
+        query_words = set()
+
+    def words_score(title: str, url: str) -> float:
+        words = set(_WORD.findall(f"{title} {url.partition('://')[2].partition('?')[0]}".lower()))
+        if not query_words or not words:
+            return 0.0
+        lowest = 1.0
+        for wanted in query_words:
+            lowest = min(lowest, max(word_score(wanted, word) for word in words))
+            if lowest < threshold:
+                break
+        return lowest
 
     matches = []
     for title, url, ts in cursor.fetchall():
-        score = score_of(title or "")
-        if score < threshold and url:
-            score = score_of(url)
-        if score >= threshold and url:
+        if not url:
+            continue
+        score = max(score_of(title or ""), score_of(url), words_score(title or "", url))
+        if score >= threshold:
             matches.append((title, sanitize_url(url), format_ts(ts), round(score, 3)))
 
     matches.sort(key=lambda x: x[3], reverse=True)
@@ -584,7 +615,7 @@ def search_history_advanced(
     sort_by: str = "date",
     use_regex: bool = False,
     use_fuzzy: bool = False,
-    fuzzy_threshold: float = 0.6,
+    fuzzy_threshold: float = 0.7,
 ) -> list[tuple[str, str, str]]:
     """
     Advanced search with multiple options.

@@ -430,7 +430,7 @@ def search_history_advanced(
     sort_by: str = "date",
     use_regex: bool = False,
     use_fuzzy: bool = False,
-    fuzzy_threshold: float = 0.6
+    fuzzy_threshold: float = 0.7
 ) -> str
 ```
 
@@ -691,7 +691,9 @@ allowed_origins = ["http://localhost:3000"]
 | Opera | `%AppData%\Opera Software\Opera Stable\Default\History` | `~/Library/Application Support/com.operasoftware.Opera/History` | `~/.config/opera/History` |
 | Safari (not reliable) | N/A | `~/Library/Safari/History.db` | N/A |
 
-For Firefox, the most recently modified matching profile is used.
+These are the default profiles; for Firefox, the most recently modified matching one is used. To read
+another profile, add it after a colon, for example `chrome:Profile 2` or `chrome:Work`.
+`chronicle-mcp list-browsers` shows the profiles you have.
 
 ---
 

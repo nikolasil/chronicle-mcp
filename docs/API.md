@@ -69,7 +69,7 @@ Sensitive query and fragment parameters are removed from returned URLs.
 
 | Method | Path | Response |
 |--------|------|----------|
-| GET | `/api/browsers` | `{"browsers": ["chrome", "firefox"]}` |
+| GET | `/api/browsers` | `{"browsers": ["chrome"], "profiles": {"chrome": [{"browser": "chrome:Profile 2", "name": "Work"}, ...]}}` |
 | GET | `/api/bookmarks` | `{"browsers": [...]}` with bookmarks |
 | GET | `/api/downloads` | `{"browsers": [...]}` with downloads |
 
@@ -177,7 +177,7 @@ Parameters: `limit` (default 20, 1-100), `browser`.
 | `sort_by` | No | `date` | `date`, `visit_count` or `title` |
 | `use_regex` | No | false | Regular expression search |
 | `use_fuzzy` | No | false | Typo-tolerant search; not together with `use_regex` |
-| `fuzzy_threshold` | No | 0.6 | 0.0-1.0 |
+| `fuzzy_threshold` | No | 0.7 | 0.0-1.0 |
 
 The `json` response has `query`, `results` (objects as for `/api/domain-search`), `count` and `options`.
 
