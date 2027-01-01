@@ -15,13 +15,17 @@ ChronicleMCP provides advanced analytics features for understanding browsing pat
 
 ## Date Ranges and Visit Counts
 
-Browser history stores one row per URL with a **lifetime** visit count. Every
-windowed number therefore means "lifetime visits of pages last visited in the
-window", not visits made during the window.
+Numbers for a period count the visits made in it, taken from the browser's visit log. As in the
+browsers' own counts, reloads and embedded frames are left out.
+
+Browsers keep that log for a limited time, about 90 days in Chrome, so older periods show few or no
+visits. Numbers without dates use each page's **lifetime** visit count instead.
 
 - `day`, `week` and `month` are the last 1, 7 and 30 days.
 - A date without a time (`2024-01-31`) as an end date covers that whole day.
-- Values without a timezone are treated as UTC.
+- Values without a timezone are in the local time of the computer running ChronicleMCP. In Docker
+  that is UTC unless the `TZ` variable is set.
+- Timestamps in results are UTC, marked with `+00:00`.
 - On Firefox, pages that were never visited (such as bookmarks) are ignored.
 
 ---
@@ -138,7 +142,7 @@ result = HistoryService.compare_time_periods(
         "top_domains_gained": ["newsite.com"],
         "top_domains_lost": ["oldsite.com"]
     },
-    "category_breakdown": {...}  # pages last visited in either period
+    "category_breakdown": {...}  # visits in either period
 }
 ```
 

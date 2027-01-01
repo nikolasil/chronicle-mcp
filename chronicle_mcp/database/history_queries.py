@@ -16,6 +16,7 @@ from chronicle_mcp.database.timestamps import (
     parse_date_bounds,
 )
 from chronicle_mcp.database.utils import sanitize_url
+from chronicle_mcp.database.visits import has_visit_log, visit_source
 
 
 def query_history(
@@ -220,7 +221,7 @@ def search_by_date(
         limit: Maximum results
 
     Returns:
-        List of (title, url, timestamp) tuples
+        List of (title, url, timestamp) tuples with the last visit in the range
 
     Raises:
         ValueError: If either date is not a valid ISO date
@@ -239,13 +240,23 @@ def search_by_date(
 
     search_query = f"%{query}%"
     cursor = conn.cursor()
-    cursor.execute(
-        f"""SELECT {title_col}, {url_col}, {timestamp_col} FROM {table}
-           WHERE ({title_col} LIKE ? OR {url_col} LIKE ?)
-           AND {timestamp_col} >= ? AND {timestamp_col} <= ?
-           ORDER BY {timestamp_col} DESC LIMIT ?""",
-        (search_query, search_query, start_microseconds, end_microseconds, limit),
-    )
+    if has_visit_log(conn, schema):
+        # The page table only has the last visit, which may be after the range
+        source, time_col, params = visit_source(schema, [(start_dt, end_dt)], reloads=True)
+        cursor.execute(
+            f"""SELECT p.title, p.url, MAX({time_col}) AS visited {source}
+               AND (p.title LIKE ? OR p.url LIKE ?)
+               GROUP BY p.id ORDER BY visited DESC LIMIT ?""",
+            (*params, search_query, search_query, limit),
+        )
+    else:
+        cursor.execute(
+            f"""SELECT {title_col}, {url_col}, {timestamp_col} FROM {table}
+               WHERE ({title_col} LIKE ? OR {url_col} LIKE ?)
+               AND {timestamp_col} >= ? AND {timestamp_col} <= ?
+               ORDER BY {timestamp_col} DESC LIMIT ?""",
+            (search_query, search_query, start_microseconds, end_microseconds, limit),
+        )
     results = cursor.fetchall()
 
     if schema == "chrome":

@@ -3,8 +3,9 @@
 This module provides functions for analyzing browsing patterns,
 category statistics, and time-based analytics.
 
-Browsers store one row per URL with a lifetime visit count, so numbers for a
-date range are the lifetime visits of pages last visited in that range.
+Numbers for a date range count the visits in the browser's visit log. A database
+without that log only allows counting the lifetime visits of pages last visited in
+the range.
 """
 
 import sqlite3
@@ -18,10 +19,10 @@ from chronicle_mcp.database.timestamps import (
     BROWSER_EPOCHS,
     format_timestamp,
     parse_date_bounds,
+    to_local,
 )
 from chronicle_mcp.database.utils import sanitize_url
-
-Period = tuple[datetime | None, datetime | None]
+from chronicle_mcp.database.visits import Period, has_visit_log, period_condition, visit_source
 
 
 def build_category_matcher(
@@ -95,10 +96,12 @@ def _select_history(
     """
     Yields (title, url, visit_count, raw_timestamp) rows of visited pages.
 
+    With periods, these are the number of visits and the last visit within them.
+
     Args:
         conn: SQLite connection
-        periods: Inclusive (start, end) ranges; a row in any of them is
-            returned once. None means all history.
+        periods: Inclusive (start, end) ranges; a visit in any of them is
+            counted once. None means all history.
         order_by_visits: Sort by visit count, highest first
     """
     from chronicle_mcp.database.query import get_schema_columns
@@ -108,24 +111,25 @@ def _select_history(
     timestamp_col = cols["timestamp_col"]
     visit_count_col = cols["visit_count_col"]
 
+    if periods and has_visit_log(conn, schema):
+        source, time_col, visit_params = visit_source(schema, periods)
+        yield from conn.execute(
+            f"SELECT p.title, p.url, COUNT(*), MAX({time_col}) {source} GROUP BY p.id",
+            visit_params,
+        )
+        return
+
     conditions: list[str] = []
-    params: list[int] = []
+    params: list[int | str] = []
 
     if schema == "firefox":
         # moz_places also holds bookmarks and other pages that were never visited
         conditions.append(f"{timestamp_col} IS NOT NULL AND {visit_count_col} > 0")
 
     if periods:
-        epoch = BROWSER_EPOCHS[schema]
-        ranges = []
-        for start, end in periods:
-            bounds = [f"{timestamp_col} > 0"]
-            for operator, value in ((">=", start), ("<=", end)):
-                if value is not None:
-                    bounds.append(f"{timestamp_col} {operator} ?")
-                    params.append((value - epoch) // timedelta(microseconds=1))
-            ranges.append(f"({' AND '.join(bounds)})")
-        conditions.append(f"({' OR '.join(ranges)})")
+        condition, period_params = period_condition(timestamp_col, schema, periods)
+        conditions.append(condition)
+        params.extend(period_params)
 
     sql = (
         f"SELECT {cols['title_col']}, {cols['url_col']}, "
@@ -154,8 +158,7 @@ def get_category_stats(
     Args:
         conn: SQLite connection
         category_domains: Dict mapping category to list of domain patterns
-        periods: Optional (start, end) ranges. Counts are then lifetime visits
-            of pages last visited in any of them.
+        periods: Optional (start, end) ranges. Only visits in any of them are counted.
 
     Returns:
         Dict mapping category to visit count
@@ -181,12 +184,11 @@ def get_top_domains_for_period(
     Args:
         conn: SQLite connection
         limit: Maximum number of domains to return
-        start: Optional inclusive lower bound on the last visit
-        end: Optional inclusive upper bound on the last visit
+        start: Optional inclusive start of the period
+        end: Optional inclusive end of the period
 
     Returns:
-        List of (domain, visit_count) tuples. With a range, the count is the
-        lifetime visits of pages last visited in it.
+        List of (domain, visit_count) tuples, counting the visits in the period
     """
     periods = None if start is None and end is None else [(start, end)]
     domains: Counter[str] = Counter()
@@ -205,16 +207,16 @@ def get_stats_for_period(
     end: datetime | None = None,
 ) -> dict[str, Any]:
     """
-    Gets browsing statistics for pages last visited in a range.
+    Gets browsing statistics for a period.
 
     Args:
         conn: SQLite connection
-        start: Optional inclusive lower bound on the last visit
-        end: Optional inclusive upper bound on the last visit
+        start: Optional inclusive start of the period
+        end: Optional inclusive end of the period
 
     Returns:
-        Dictionary with the same keys as get_browser_stats. total_visits is the
-        lifetime visits of those pages.
+        Dictionary with the same keys as get_browser_stats, counting the
+        visits in the period.
     """
     periods = None if start is None and end is None else [(start, end)]
     total_entries = total_visits = unique_urls = 0
@@ -228,6 +230,9 @@ def get_stats_for_period(
             timestamps.append(timestamp)
 
     schema = _schema_of(conn)
+    if periods and timestamps and has_visit_log(conn, schema):
+        source, time_col, params = visit_source(schema, periods)
+        timestamps.append(conn.execute(f"SELECT MIN({time_col}) {source}", params).fetchone()[0])
     return {
         "total_entries": total_entries,
         "total_visits": total_visits,
@@ -243,25 +248,33 @@ def get_visit_patterns_by_hour(
     end: datetime | None = None,
 ) -> dict[int, int]:
     """
-    Gets the distribution of pages by the hour (UTC) of their last visit.
+    Gets the number of visits per hour of the day, in local time.
 
     Args:
         conn: SQLite connection
-        start: Optional inclusive lower bound on the last visit
-        end: Optional inclusive upper bound on the last visit
+        start: Optional inclusive start of the period
+        end: Optional inclusive end of the period
 
     Returns:
-        Dict mapping hour (0-23) to number of pages
+        Dict mapping hour (0-23) to number of visits
     """
     periods = None if start is None and end is None else [(start, end)]
-    epoch = BROWSER_EPOCHS[_schema_of(conn)]
+    schema = _schema_of(conn)
+    epoch = BROWSER_EPOCHS[schema]
     hour_counts: dict[int, int] = {h: 0 for h in range(24)}
 
-    for *_, timestamp in _select_history(conn, periods):
+    timestamps: Iterator[int | None]
+    if has_visit_log(conn, schema):
+        source, time_col, params = visit_source(schema, periods)
+        timestamps = (row[0] for row in conn.execute(f"SELECT {time_col} {source}", params))
+    else:
+        timestamps = (row[3] for row in _select_history(conn, periods))
+
+    for timestamp in timestamps:
         if not timestamp or timestamp < 0:
             continue
         try:
-            hour_counts[(epoch + timedelta(microseconds=timestamp)).hour] += 1
+            hour_counts[to_local(epoch + timedelta(microseconds=timestamp)).hour] += 1
         except (ValueError, OverflowError):
             continue
 
@@ -313,8 +326,7 @@ def get_hourly_stats_for_period(
 
     Returns:
         Dict with total_entries, total_visits, unique_urls and top_domains as
-        (domain, visit_count) tuples. Visit counts are lifetime visits of pages
-        last visited in the period.
+        (domain, visit_count) tuples, counting the visits in the period
     """
     try:
         start, end = parse_date_bounds(start_date, end_date)

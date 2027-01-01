@@ -118,8 +118,8 @@ Response as for `/api/search`.
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
 | `query` | Yes | - | Search term |
-| `start_date` | Yes | - | `YYYY-MM-DD`, UTC, inclusive |
-| `end_date` | Yes | - | `YYYY-MM-DD`, UTC, inclusive (whole day) |
+| `start_date` | Yes | - | `YYYY-MM-DD`, local time, inclusive |
+| `end_date` | Yes | - | `YYYY-MM-DD`, local time, inclusive (whole day) |
 | `limit` | No | 10 | 1-100 |
 
 Response as for `/api/search`.
