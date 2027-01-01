@@ -95,7 +95,7 @@ Best for server deployments or containerized environments.
 docker pull ghcr.io/nikolasil/chronicle-mcp:latest
 
 # Specific version
-docker pull ghcr.io/nikolasil/chronicle-mcp:1.6.2
+docker pull ghcr.io/nikolasil/chronicle-mcp:1.6.3
 ```
 
 ### Run Container
@@ -220,7 +220,7 @@ chronicle-mcp version
 
 Expected output:
 ```
-ChronicleMCP version: 1.6.2
+ChronicleMCP version: 1.6.3
 ```
 
 ### Check Available Browsers
