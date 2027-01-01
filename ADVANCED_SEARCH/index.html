@@ -1629,7 +1629,7 @@
     <span class="n">sort_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"date"</span><span class="p">,</span>
     <span class="n">use_regex</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">use_fuzzy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="n">fuzzy_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.6</span>
+    <span class="n">fuzzy_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.7</span>
 <span class="p">)</span>
 </code></pre></div>
 <hr />
@@ -1699,6 +1699,8 @@
 <h2 id="fuzzy-matching">Fuzzy Matching<a class="headerlink" href="#fuzzy-matching" title="Permanent link">&para;</a></h2>
 <p>Fuzzy matching helps find results even with typos. Only the 5000 most recently visited entries are
 scored, and it cannot be combined with regex.</p>
+<p>Every word of the query must resemble a word of the page's title or of its address (the part before
+<code>?</code>), so <code>githb</code> finds "Pull requests · GitHub". The best matches come first.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Standard fuzzy search</span>
 <span class="n">search_history_advanced</span><span class="p">(</span>
     <span class="n">query</span><span class="o">=</span><span class="s2">"pythom tutorial"</span><span class="p">,</span>  <span class="c1"># Typo!</span>
@@ -1826,7 +1828,7 @@ Exclusions work the same way.</p>
 <div class="highlight"><pre><span></span><code><span class="n">search_history_advanced</span><span class="p">(</span>
     <span class="n">query</span><span class="o">=</span><span class="s2">"intersting"</span><span class="p">,</span>  <span class="c1"># Intended: "interesting"</span>
     <span class="n">use_fuzzy</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">fuzzy_threshold</span><span class="o">=</span><span class="mf">0.6</span>
+    <span class="n">fuzzy_threshold</span><span class="o">=</span><span class="mf">0.7</span>
 <span class="p">)</span>
 </code></pre></div>
 

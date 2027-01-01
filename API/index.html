@@ -1778,7 +1778,7 @@ below show <code>json</code>.</p>
 <tr>
 <td>GET</td>
 <td><code>/api/browsers</code></td>
-<td><code>{"browsers": ["chrome", "firefox"]}</code></td>
+<td><code>{"browsers": ["chrome"], "profiles": {"chrome": [{"browser": "chrome:Profile 2", "name": "Work"}, ...]}}</code></td>
 </tr>
 <tr>
 <td>GET</td>
@@ -2009,7 +2009,7 @@ below show <code>json</code>.</p>
 <tr>
 <td><code>fuzzy_threshold</code></td>
 <td>No</td>
-<td>0.6</td>
+<td>0.7</td>
 <td>0.0-1.0</td>
 </tr>
 </tbody>
